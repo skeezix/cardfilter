@@ -1,38 +1,12 @@
 use crate::domain::{ApplicationData, CardPoolFile, DecksFile};
 #[cfg(feature = "server")]
 use crate::domain::{CardDefinition, PackDefinition, Workspace};
+#[cfg(feature = "server")]
+use crate::services::AssetCardStatus;
+use crate::services::{AssetCacheStatus, FileTarget, SaveFileOutcome};
 use dioxus::prelude::*;
+#[cfg(feature = "server")]
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AssetCardStatus {
-    pub card_id: String,
-    pub name: String,
-    pub pack_name: String,
-    pub image_available: bool,
-    pub fetchable: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AssetCacheStatus {
-    pub database_present: bool,
-    pub cards: Vec<AssetCardStatus>,
-    pub available_count: usize,
-    pub missing_count: usize,
-    pub no_source_count: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FileTarget {
-    pub directory: String,
-    pub filename: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SaveFileOutcome {
-    Saved { path: String },
-    AlreadyExists { path: String },
-}
 
 #[cfg(feature = "server")]
 #[derive(Debug, Deserialize)]

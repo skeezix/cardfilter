@@ -1,5 +1,6 @@
-use crate::server::{
-    asset_cache_status, delete_card_art, fetch_card_art, fetch_card_database, AssetCardStatus,
+use crate::services::{
+    asset_cache_status, delete_card_art, fetch_card_art, fetch_card_database, purge_asset_cache,
+    AssetCardStatus,
 };
 use dioxus::prelude::*;
 
@@ -13,6 +14,8 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
     let mut fetch_total = use_signal(|| 0usize);
     let mut failures = use_signal(|| 0usize);
     let mut message = use_signal(String::new);
+    let mut confirm_purge = use_signal(|| false);
+    let mut purging = use_signal(|| false);
 
     let snapshot = cache().and_then(Result::ok);
     let cards: Vec<AssetCardStatus> = snapshot
@@ -46,7 +49,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                         p { class: "eyebrow", "Local-first data" }
                         h2 { id: "asset_manager_title", "Asset Cache Manager" }
                     }
-                    button { class: "icon_button", aria_label: "Close", disabled: fetching(), onclick: move |event| on_close.call(event), "×" }
+                    button { class: "icon_button", aria_label: "Close", disabled: fetching() || purging(), onclick: move |event| on_close.call(event), "×" }
                 }
                 p { class: "asset_intro",
                     "Cardfilter always reads cards and artwork from this local cache. RingsDB is contacted only when you explicitly request a missing database or missing artwork."
@@ -82,7 +85,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                             }
                             button {
                                 class: "button ghost",
-                                disabled: fetching(),
+                                disabled: fetching() || purging(),
                                 onclick: move |_| {
                                     message.set("Downloading the card database…".to_string());
                                     spawn(async move {
@@ -107,7 +110,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                             } else {
                                 button {
                                     class: "button primary",
-                                    disabled: status.missing_count == 0,
+                                    disabled: status.missing_count == 0 || purging(),
                                     onclick: {
                                         let missing_ids: Vec<String> = status.cards.iter()
                                             .filter(|card| card.fetchable && !card.image_available)
@@ -143,6 +146,56 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                                         }
                                     },
                                     "Fetch missing artwork"
+                                }
+                            }
+                        }
+
+                        if cfg!(feature = "desktop") {
+                            div { class: "asset_commands destructive_command",
+                                div {
+                                    strong { "Purge desktop cache" }
+                                    span { "Deletes the local card database and every cached artwork file. Saved card pools and decks are not affected." }
+                                }
+                                button {
+                                    class: "button danger",
+                                    disabled: fetching() || purging(),
+                                    onclick: move |_| confirm_purge.set(true),
+                                    "Purge cache"
+                                }
+                            }
+                        }
+
+                        if confirm_purge() {
+                            div { class: "purge_confirmation", role: "alertdialog", aria_labelledby: "purge_cache_title",
+                                div {
+                                    strong { id: "purge_cache_title", "Delete the complete desktop asset cache?" }
+                                    span { "This removes the card database and all downloaded artwork. It cannot be undone. Your saved card pools and decks remain untouched." }
+                                }
+                                div { class: "modal_actions",
+                                    button {
+                                        class: "button ghost",
+                                        disabled: purging(),
+                                        onclick: move |_| confirm_purge.set(false),
+                                        "Cancel"
+                                    }
+                                    button {
+                                        class: "button danger",
+                                        disabled: purging(),
+                                        onclick: move |_| {
+                                            purging.set(true);
+                                            message.set("Purging the desktop asset cache…".to_string());
+                                            spawn(async move {
+                                                match purge_asset_cache().await {
+                                                    Ok(result) => message.set(result),
+                                                    Err(error) => message.set(format!("Could not purge cache: {error}")),
+                                                }
+                                                purging.set(false);
+                                                confirm_purge.set(false);
+                                                cache.restart();
+                                            });
+                                        },
+                                        if purging() { "Purging…" } else { "Purge cache permanently" }
+                                    }
                                 }
                             }
                         }
@@ -189,7 +242,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                                             td {
                                                 button {
                                                     class: "trash_button",
-                                                    disabled: !card.image_available || fetching(),
+                                                    disabled: !card.image_available || fetching() || purging(),
                                                     aria_label: "Delete cached artwork for {card.name}",
                                                     title: "Delete cached artwork",
                                                     onclick: {
@@ -222,7 +275,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
 
                 footer { class: "modal_footer",
                     span { "Restart or reload the workbench after cache changes so its card gallery is recalculated." }
-                    button { class: "button ghost", disabled: fetching(), onclick: move |event| on_close.call(event), "Close" }
+                    button { class: "button ghost", disabled: fetching() || purging(), onclick: move |event| on_close.call(event), "Close" }
                 }
             }
         }

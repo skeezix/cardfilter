@@ -1,14 +1,18 @@
 mod asset_manager;
+#[cfg(feature = "desktop")]
+mod desktop_backend;
 mod domain;
 mod persistence_ui;
+#[cfg(any(feature = "web", feature = "server"))]
 mod server;
+mod services;
 mod transfer_ui;
 mod ui;
 mod workbench;
 mod workbench_ops;
 
 use crate::asset_manager::AssetCacheManager;
-use crate::server::load_application;
+use crate::services::load_application;
 use crate::workbench::Workbench;
 use dioxus::prelude::*;
 
@@ -23,6 +27,20 @@ enum Route {
 }
 
 fn main() {
+    #[cfg(feature = "desktop")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--purge-desktop-cache"))
+    {
+        match desktop_backend::purge_asset_cache_now() {
+            Ok(message) => {
+                println!("{message}");
+                return;
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+        }
+    }
     dioxus::launch(App);
 }
 
@@ -38,6 +56,7 @@ fn App() -> Element {
 
 #[component]
 fn AppShell() -> Element {
+    crate::services::use_runtime_asset_handler();
     let mut show_asset_manager = use_signal(|| false);
     rsx! {
         header { class: "app_header",
@@ -67,7 +86,7 @@ fn AppShell() -> Element {
 
 #[component]
 fn Home() -> Element {
-    let mut application = use_server_future(load_application)?;
+    let mut application = use_resource(load_application);
     match application() {
         Some(Ok(data)) => rsx! { Workbench { initial_data: data } },
         Some(Err(error)) => rsx! {

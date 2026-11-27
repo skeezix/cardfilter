@@ -1,4 +1,5 @@
 [application]
+name = "Cardfilter"
 
 [web.app]
 
@@ -13,6 +14,13 @@ style = []
 
 # Additional JavaScript files
 script = []
+
+[bundle]
+identifier = "ca.jeffmitchell.cardfilter"
+publisher = "Jeff Mitchell"
+category = "CardGame"
+short_description = "A local card-pool and deck-building workbench"
+long_description = "Build, filter, save, and explore card pools, decks, sideboards, and experimental stacks for The Lord of the Rings LCG."
 
 [web.resource.dev]
 

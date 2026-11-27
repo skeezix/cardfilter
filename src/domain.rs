@@ -194,7 +194,7 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    #[cfg(feature = "server")]
+    #[cfg(any(feature = "server", feature = "desktop"))]
     pub fn demo(catalog: &[CardDefinition]) -> Self {
         let pool_entries = catalog
             .iter()

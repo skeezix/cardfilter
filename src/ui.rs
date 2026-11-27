@@ -2,7 +2,10 @@ use crate::domain::{CardDefinition, FilterSpec, PackDefinition};
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
 
+#[cfg(not(feature = "desktop"))]
 const ASSET_DIRECTORY: Asset = asset!("/assets");
+#[cfg(feature = "desktop")]
+const PLAYER_BACK: Asset = asset!("/assets/player_back.jpg");
 
 #[component]
 pub(crate) fn StackTile(
@@ -462,6 +465,15 @@ fn pretty_value(value: &str) -> String {
 }
 
 pub(crate) fn card_art_src(card: &CardDefinition) -> String {
+    #[cfg(feature = "desktop")]
+    {
+        if card.has_art {
+            format!("/card-cache/image_code_{}.png", card.card_id)
+        } else {
+            PLAYER_BACK.to_string()
+        }
+    }
+    #[cfg(not(feature = "desktop"))]
     if card.has_art {
         format!("{ASSET_DIRECTORY}/card_art/image_code_{}.png", card.card_id)
     } else {

@@ -3,19 +3,134 @@
 A Rust/Dioxus learning project for building and exploring card pools, decks,
 sideboards, and temporary idea stacks for *The Lord of the Rings LCG*.
 
-The application is deliberately self-contained for development. It includes a
-RingsDB card metadata snapshot, a comprehensive local artwork cache, local JSON
-persistence, and both the Dioxus web client and server. A distributed build can
-omit the card database and artwork; the in-app Asset Cache Manager can construct
-the operator's local cache from RingsDB.
+The same shared UI and domain code supports two local execution modes:
 
-## Run it
+- **Web:** a browser client talks to a Dioxus server on the same machine.
+- **Desktop:** one native process uses the local filesystem directly, with no
+  HTTP server.
+
+The source checkout includes a RingsDB metadata snapshot and comprehensive
+development artwork cache. Desktop builds bundle the small metadata seed but
+not the artwork cache; the in-app Asset Cache Manager constructs a per-user
+artwork cache from RingsDB.
+
+## Everyday commands
+
+The Makefile records the complete `dx` feature combinations so web and desktop
+cannot accidentally be mixed.
+
+### Local web mode
 
 ```bash
-dx serve --platform web --fullstack true
+make run_web
 ```
 
 Then open the address printed by `dx` (normally `http://127.0.0.1:8080`).
+The equivalent explicit command is:
+
+```bash
+dx serve --fullstack true \
+  @client --web --no-default-features --features web \
+  @server --server --no-default-features --features server
+```
+
+The separate `@client` and `@server` arguments are intentional: they keep
+browser-only WebAssembly dependencies out of the native server process. The
+Make target includes this distinction, so it is normally the easiest command
+to use.
+
+### Local desktop mode
+
+```bash
+make run_desktop
+```
+
+This opens a native Dioxus window. No browser or local server is involved. The
+equivalent explicit command is:
+
+```bash
+dx serve --desktop --no-default-features --features desktop --fullstack false
+```
+
+### Build without running
+
+```bash
+make build_web
+make build_desktop
+```
+
+`build_web` produces a full-stack browser/server build. `build_desktop`
+produces the native application for the current operating system and CPU
+architecture.
+
+### Clean generated files and the desktop cache
+
+```bash
+make clean
+```
+
+This removes only reproducible project output: Cargo/Dioxus build intermediates
+under `target/` and packaged installers under `dist/`. It does not remove source
+assets, saved card pools or decks, or the per-user desktop asset cache. Either
+`make build_web` or `make build_desktop` reconstructs the applicable build.
+
+To separately delete the desktop card database and downloaded artwork cache:
+
+```bash
+make clean_desktop_cache
+```
+
+That command asks Cardfilter's desktop backend to resolve and validate its own
+OS-specific cache directory before deleting it. The `exports/` directory and
+saved pool/deck files are not touched. Because this helper is compiled through
+Cargo, run `make clean_desktop_cache clean` when both the cache and all newly
+created build intermediates should be removed.
+
+### Produce a Linux AppImage
+
+Run this from a native Linux checkout:
+
+```bash
+make produce_appimage
+```
+
+This performs an optimized desktop build and places the resulting `.AppImage`
+in `dist/`. Dioxus desktop bundles are native-platform builds, so this target
+deliberately stops with an explanation on macOS or Windows. It produces an
+AppImage for the Linux machine's current CPU architecture; build separately on
+x86-64 and ARM64 if both artifacts are wanted.
+
+The Linux machine needs Rust, the Dioxus CLI, and the normal Dioxus desktop
+build dependencies. On Ubuntu/Debian, the dependency setup is:
+
+```bash
+sudo apt update
+sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file \
+  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev lld
+cargo install dioxus-cli --version '^0.7'
+dx doctor
+```
+
+After that initial machine setup, producing subsequent packages is just
+`make produce_appimage`. To choose another output directory, use, for example,
+`make produce_appimage APPIMAGE_OUT_DIR=release-artifacts`.
+
+### Produce a macOS disk image
+
+Run this from a macOS checkout:
+
+```bash
+make produce_dmg
+```
+
+This performs an optimized desktop build and places the resulting `.dmg` in
+`dist/`. It builds for the Mac's current CPU architecture. To choose another
+output directory, use `make produce_dmg DMG_OUT_DIR=release-artifacts`.
+
+The generated disk image is suitable for direct testing and informal
+distribution. Wider distribution without macOS security warnings additionally
+requires an Apple Developer ID, code signing, and notarization; those credentials
+are intentionally not part of this Make target.
 
 Persistence is intentionally split into two portable, human-readable JSON
 formats:
@@ -29,9 +144,8 @@ formats:
 Temporary experiment/idea stacks are session-only. Save dialogs show the
 destination and editable filename, offer a native folder picker, and require an
 explicit **Override** if the final path already exists. Load actions use a
-native JSON file picker. The initial destination is `data/exports/`; because
-this is a local full-stack web app, native pickers appear on the machine running
-the Dioxus server.
+native JSON file picker. In web mode the picker belongs to the local Dioxus
+server process; in desktop mode it belongs to the application itself.
 
 ## Development checks
 
@@ -39,22 +153,25 @@ the Dioxus server.
 cargo fmt --all -- --check
 cargo test --all-features
 cargo clippy --all-targets --all-features -- -D warnings
-dx build --platform web
+make build_web
+make build_desktop
 ```
 
 ## Structure
 
 ```text
 assets/
-  card_art/              Runtime artwork cache
-  data/cards_all.json    Runtime RingsDB catalog cache
-data/exports/            Default location for portable pool/deck JSON files
+  card_art/              Web-mode/development artwork cache
+  data/cards_all.json    Bundled metadata seed and web-mode catalog cache
+data/exports/            Web-mode default portable JSON location
 src/
   asset_manager.rs       Local-cache inspection, fetch progress, and deletion UI
+  desktop_backend.rs     Direct desktop filesystem, picker, and network services
   domain.rs              Storage-neutral card and workspace model
   main.rs                Small executable entry point, router, and app shell
   persistence_ui.rs      Card-pool/deck save dialogs and conflict handling
-  server.rs              Catalog loading, native pickers, and atomic JSON writes
+  server.rs              Web server functions and source-tree cache operations
+  services.rs            Shared UI boundary selecting web or desktop operations
   transfer_ui.rs         Push/pull picker dialogs and transfer manifests
   ui.rs                  Reusable Dioxus card and filter components
   workbench.rs           Workbench state, layout, and user-command orchestration
@@ -68,28 +185,51 @@ handlers. The workbench is intentionally kept as one feature module for now;
 splitting each small component into its own file would add navigation overhead
 without creating a useful API boundary.
 
-The browser UI calls typed Dioxus server functions for catalog loading,
-pickers, and persistence. Domain types do not depend on Dioxus or the
-filesystem. Loading a card-pool file leaves decks and experiments alone;
-loading a decks file replaces only decks and sideboards. Pool edits never
-silently delete deck entries: cards that fall outside the active pool are
-retained and marked unavailable.
+UI modules call the platform-neutral functions in `services.rs`. Web builds
+forward those calls to typed Dioxus server functions; desktop builds execute
+them directly through `desktop_backend.rs`. Domain types do not depend on
+Dioxus or the filesystem. Loading a card-pool file leaves decks and experiments
+alone; loading a decks file replaces only decks and sideboards. Pool edits
+never silently delete deck entries: cards that fall outside the active pool
+are retained and marked unavailable.
 
 ## Asset cache
 
-Cardfilter never loads card images directly into the gallery from RingsDB. It
-uses `assets/data/cards_all.json` and `assets/card_art/` as its local runtime
-cache. Open **Asset Cache Manager** in the top bar to:
+Cardfilter never loads card images directly into the gallery from RingsDB. Open
+**Asset Cache Manager** in the top bar to:
 
 - download or refresh the RingsDB card database;
 - inspect cached, missing, and unavailable artwork for every catalog card;
 - fetch only missing artwork, with progress and cooperative cancellation;
 - retry transient failures in a later pass; or
-- delete an individual cached image for cache-repair testing.
+- delete an individual cached image for cache-repair testing; and
+- in desktop mode, purge the complete card database and artwork cache after an
+  explicit confirmation.
 
 The manager treats catalog records without an `imagesrc` value as “No image
 source”; they are not included in the downloadable-missing count. Reload the
 workbench after cache changes so the gallery recalculates its artwork flags.
+
+Web mode uses `assets/data/cards_all.json` and `assets/card_art/` in the source
+checkout. Desktop mode writes under the operating system's per-user application
+data location (for example
+`~/Library/Application Support/ca.JeffMitchell.Cardfilter/` on macOS), with:
+
+```text
+cache/cards_all.json
+cache/card_art/
+exports/
+```
+
+The installed application and bundled resources are treated as read-only.
+Card-pool and deck documents may still be saved anywhere selected by the user.
+Purging never removes the separate `exports/` directory. The bundled metadata
+seed is restored when the desktop application is next launched, or the database
+can be fetched immediately from Asset Cache Manager.
+
+The current web mode is deliberately local. Turning it into a hosted multi-user
+service would additionally require browser-native file transfer, authentication,
+user-isolated storage, and a server-side asset-cache design.
 
 ## Current scope
 

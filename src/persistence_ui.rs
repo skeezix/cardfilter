@@ -1,5 +1,5 @@
 use crate::domain::Workspace;
-use crate::server::{
+use crate::services::{
     pick_directory, prepare_save_target, save_card_pool_file, save_decks_file, FileTarget,
     SaveFileOutcome,
 };
@@ -192,12 +192,8 @@ async fn save_document(
             let file = workspace
                 .card_pool_file()
                 .ok_or_else(|| "The workspace has no card pool to save.".to_string())?;
-            save_card_pool_file(target, file, overwrite)
-                .await
-                .map_err(|error| error.to_string())
+            save_card_pool_file(target, file, overwrite).await
         }
-        SaveKind::Decks => save_decks_file(target, workspace.decks_file(), overwrite)
-            .await
-            .map_err(|error| error.to_string()),
+        SaveKind::Decks => save_decks_file(target, workspace.decks_file(), overwrite).await,
     }
 }
