@@ -1,0 +1,187 @@
+//! Platform-neutral operations used by the shared Dioxus UI.
+//!
+//! Web builds forward these calls to Dioxus server functions. Desktop builds
+//! execute the same operations locally without an HTTP server.
+
+#[cfg(not(feature = "desktop"))]
+use crate::domain::{ApplicationData, CardPoolFile, DecksFile};
+#[cfg(not(feature = "desktop"))]
+use crate::server;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct AssetCardStatus {
+    pub card_id: String,
+    pub name: String,
+    pub pack_name: String,
+    pub image_available: bool,
+    pub fetchable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct AssetCacheStatus {
+    pub database_present: bool,
+    pub cards: Vec<AssetCardStatus>,
+    pub available_count: usize,
+    pub missing_count: usize,
+    pub no_source_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct FileTarget {
+    pub directory: String,
+    pub filename: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum SaveFileOutcome {
+    Saved { path: String },
+    AlreadyExists { path: String },
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) type ServiceResult<T> = Result<T, String>;
+
+#[cfg(feature = "desktop")]
+pub(crate) use crate::desktop_backend::{
+    asset_cache_status, delete_card_art, fetch_card_art, fetch_card_database, load_application,
+    pick_and_load_card_pool, pick_and_load_decks, pick_directory, prepare_save_target,
+    purge_asset_cache, save_card_pool_file, save_decks_file,
+};
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn load_application() -> ServiceResult<ApplicationData> {
+    server::load_application()
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn prepare_save_target(
+    base_filename: String,
+    uniquify: bool,
+) -> ServiceResult<FileTarget> {
+    server::prepare_save_target(base_filename, uniquify)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn pick_directory(
+    current_directory: String,
+    base_filename: String,
+    uniquify: bool,
+) -> ServiceResult<Option<FileTarget>> {
+    server::pick_directory(current_directory, base_filename, uniquify)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn save_card_pool_file(
+    target: FileTarget,
+    file: CardPoolFile,
+    overwrite: bool,
+) -> ServiceResult<SaveFileOutcome> {
+    server::save_card_pool_file(target, file, overwrite)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn save_decks_file(
+    target: FileTarget,
+    file: DecksFile,
+    overwrite: bool,
+) -> ServiceResult<SaveFileOutcome> {
+    server::save_decks_file(target, file, overwrite)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn pick_and_load_card_pool() -> ServiceResult<Option<CardPoolFile>> {
+    server::pick_and_load_card_pool()
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn pick_and_load_decks() -> ServiceResult<Option<DecksFile>> {
+    server::pick_and_load_decks()
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn asset_cache_status() -> ServiceResult<AssetCacheStatus> {
+    server::asset_cache_status()
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn fetch_card_database() -> ServiceResult<String> {
+    server::fetch_card_database()
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn fetch_card_art(card_id: String) -> ServiceResult<bool> {
+    server::fetch_card_art(card_id)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn delete_card_art(card_id: String) -> ServiceResult<bool> {
+    server::delete_card_art(card_id)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn purge_asset_cache() -> ServiceResult<String> {
+    Err("Purging the complete cache is available only in desktop mode".to_string())
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) fn use_runtime_asset_handler() {
+    use dioxus::desktop::wry::http::{Response, StatusCode};
+
+    dioxus::desktop::use_asset_handler("card-cache", move |request, responder| {
+        let response = request
+            .uri()
+            .path()
+            .strip_prefix("/card-cache/image_code_")
+            .and_then(|path| path.strip_suffix(".png"))
+            .ok_or_else(|| "Invalid artwork path".to_string())
+            .and_then(crate::desktop_backend::read_card_art)
+            .and_then(|bytes| {
+                let content_type = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+                    "image/png"
+                } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+                    "image/jpeg"
+                } else {
+                    "application/octet-stream"
+                };
+                Response::builder()
+                    .status(StatusCode::OK)
+                    .header("content-type", content_type)
+                    .body(bytes)
+                    .map_err(|error| error.to_string())
+            })
+            .unwrap_or_else(|message| {
+                Response::builder()
+                    .status(StatusCode::NOT_FOUND)
+                    .header("content-type", "text/plain; charset=utf-8")
+                    .body(message.into_bytes())
+                    .expect("static error response is valid")
+            });
+        responder.respond(response);
+    });
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) fn use_runtime_asset_handler() {}
