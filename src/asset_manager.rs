@@ -1,0 +1,230 @@
+use crate::server::{
+    asset_cache_status, delete_card_art, fetch_card_art, fetch_card_database, AssetCardStatus,
+};
+use dioxus::prelude::*;
+
+#[component]
+pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
+    let mut cache = use_resource(asset_cache_status);
+    let mut query = use_signal(String::new);
+    let mut fetching = use_signal(|| false);
+    let mut stop_requested = use_signal(|| false);
+    let mut completed = use_signal(|| 0usize);
+    let mut fetch_total = use_signal(|| 0usize);
+    let mut failures = use_signal(|| 0usize);
+    let mut message = use_signal(String::new);
+
+    let snapshot = cache().and_then(Result::ok);
+    let cards: Vec<AssetCardStatus> = snapshot
+        .as_ref()
+        .map(|status| {
+            let needle = query().trim().to_lowercase();
+            status
+                .cards
+                .iter()
+                .filter(|card| {
+                    needle.is_empty()
+                        || card.name.to_lowercase().contains(&needle)
+                        || card.pack_name.to_lowercase().contains(&needle)
+                        || card.card_id.to_lowercase().contains(&needle)
+                })
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    let percent = if fetch_total() == 0 {
+        0
+    } else {
+        completed() * 100 / fetch_total()
+    };
+
+    rsx! {
+        div { class: "modal_backdrop", role: "presentation",
+            section { class: "asset_modal", role: "dialog", aria_modal: "true", aria_labelledby: "asset_manager_title",
+                header { class: "modal_header",
+                    div {
+                        p { class: "eyebrow", "Local-first data" }
+                        h2 { id: "asset_manager_title", "Asset Cache Manager" }
+                    }
+                    button { class: "icon_button", aria_label: "Close", disabled: fetching(), onclick: move |event| on_close.call(event), "×" }
+                }
+                p { class: "asset_intro",
+                    "Cardfilter always reads cards and artwork from this local cache. RingsDB is contacted only when you explicitly request a missing database or missing artwork."
+                }
+
+                match snapshot {
+                    None => rsx! { div { class: "asset_loading", "Inspecting the local cache…" } },
+                    Some(status) => rsx! {
+                      div { class: "asset_body",
+                        section { class: "asset_summary",
+                            div { class: if status.database_present { "asset_stat good" } else { "asset_stat missing" },
+                                strong { if status.database_present { "Ready" } else { "Missing" } }
+                                span { "Card database" }
+                            }
+                            div { class: "asset_stat good",
+                                strong { "{status.available_count}" }
+                                span { "Artwork cached" }
+                            }
+                            div { class: if status.missing_count == 0 { "asset_stat good" } else { "asset_stat missing" },
+                                strong { "{status.missing_count}" }
+                                span { "Artwork missing" }
+                            }
+                            div { class: "asset_stat neutral",
+                                strong { "{status.no_source_count}" }
+                                span { "No RingsDB image" }
+                            }
+                        }
+
+                        div { class: "asset_commands",
+                            div {
+                                strong { "Card database" }
+                                span { "Equivalent to: curl -L -o cards_all.json ringsdb.com/api/public/cards" }
+                            }
+                            button {
+                                class: "button ghost",
+                                disabled: fetching(),
+                                onclick: move |_| {
+                                    message.set("Downloading the card database…".to_string());
+                                    spawn(async move {
+                                        match fetch_card_database().await {
+                                            Ok(result) => message.set(result),
+                                            Err(error) => message.set(format!("Database download failed: {error}")),
+                                        }
+                                        cache.restart();
+                                    });
+                                },
+                                if status.database_present { "Refresh database" } else { "Fetch database" }
+                            }
+                        }
+
+                        div { class: "asset_commands",
+                            div {
+                                strong { "Missing artwork" }
+                                span { "Downloads sequentially from RingsDB; individual failures are skipped and can be retried later." }
+                            }
+                            if fetching() {
+                                button { class: "button danger", onclick: move |_| stop_requested.set(true), "Stop now" }
+                            } else {
+                                button {
+                                    class: "button primary",
+                                    disabled: status.missing_count == 0,
+                                    onclick: {
+                                        let missing_ids: Vec<String> = status.cards.iter()
+                                            .filter(|card| card.fetchable && !card.image_available)
+                                            .map(|card| card.card_id.clone())
+                                            .collect();
+                                        move |_| {
+                                            fetching.set(true);
+                                            stop_requested.set(false);
+                                            completed.set(0);
+                                            failures.set(0);
+                                            fetch_total.set(missing_ids.len());
+                                            message.set("Fetching missing artwork…".to_string());
+                                            let ids = missing_ids.clone();
+                                            spawn(async move {
+                                                for card_id in ids {
+                                                    if stop_requested() {
+                                                        break;
+                                                    }
+                                                    if fetch_card_art(card_id).await.is_err() {
+                                                        failures += 1;
+                                                    }
+                                                    completed += 1;
+                                                }
+                                                let stopped = stop_requested();
+                                                fetching.set(false);
+                                                message.set(if stopped {
+                                                    format!("Stopped after {} attempts; {} failed.", completed(), failures())
+                                                } else {
+                                                    format!("Artwork pass finished; {} requests failed and may be retried.", failures())
+                                                });
+                                                cache.restart();
+                                            });
+                                        }
+                                    },
+                                    "Fetch missing artwork"
+                                }
+                            }
+                        }
+
+                        if fetching() || fetch_total() > 0 {
+                            div { class: "asset_progress",
+                                progress { max: fetch_total(), value: completed() }
+                                span { "{completed()} / {fetch_total()} · {percent}%" }
+                            }
+                        }
+                        if !message().is_empty() {
+                            p { class: "asset_message", "{message}" }
+                        }
+
+                        div { class: "asset_table_toolbar",
+                            label {
+                                span { "Filter cards" }
+                                input {
+                                    r#type: "search",
+                                    placeholder: "Name, pack, or card ID…",
+                                    value: query,
+                                    oninput: move |event| query.set(event.value()),
+                                }
+                            }
+                            span { "Showing {cards.len()} of {status.cards.len()} cards" }
+                        }
+                        div { class: "asset_table_wrap",
+                            table { class: "asset_table",
+                                thead { tr { th { "Card" } th { "Pack" } th { "Status" } th { "" } } }
+                                tbody {
+                                    for card in cards {
+                                        tr { key: "{card.card_id}",
+                                            td { strong { "{card.name}" } small { "{card.card_id}" } }
+                                            td { "{card.pack_name}" }
+                                            td {
+                                                if card.image_available {
+                                                    span { class: "cache_status available", "Cached" }
+                                                } else if card.fetchable {
+                                                    span { class: "cache_status missing", "Missing" }
+                                                } else {
+                                                    span { class: "cache_status unavailable", "No image source" }
+                                                }
+                                            }
+                                            td {
+                                                button {
+                                                    class: "trash_button",
+                                                    disabled: !card.image_available || fetching(),
+                                                    aria_label: "Delete cached artwork for {card.name}",
+                                                    title: "Delete cached artwork",
+                                                    onclick: {
+                                                        let card_id = card.card_id.clone();
+                                                        let card_name = card.name.clone();
+                                                        move |_| {
+                                                            let id = card_id.clone();
+                                                            let name = card_name.clone();
+                                                            spawn(async move {
+                                                                match delete_card_art(id).await {
+                                                                    Ok(true) => message.set(format!("Deleted cached artwork for {name}.")),
+                                                                    Ok(false) => message.set(format!("No cached artwork existed for {name}.")),
+                                                                    Err(error) => message.set(format!("Could not delete artwork: {error}")),
+                                                                }
+                                                                cache.restart();
+                                                            });
+                                                        }
+                                                    },
+                                                    "⌫"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                      }
+                    },
+                }
+
+                footer { class: "modal_footer",
+                    span { "Restart or reload the workbench after cache changes so its card gallery is recalculated." }
+                    button { class: "button ghost", disabled: fetching(), onclick: move |event| on_close.call(event), "Close" }
+                }
+            }
+        }
+    }
+}

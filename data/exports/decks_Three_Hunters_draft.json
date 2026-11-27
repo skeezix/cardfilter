@@ -1,0 +1,26 @@
+{
+  "format": "cardfilter-decks",
+  "version": 1,
+  "game_name": "The Lord of the Rings LCG",
+  "decks": [
+    {
+      "stack_id": "main_deck",
+      "name": "Three Hunters draft",
+      "role": "Deck",
+      "entries": {
+        "01005": 1,
+        "01006": 1,
+        "01007": 1,
+        "01028": 2,
+        "01034": 2,
+        "01050": 2
+      }
+    },
+    {
+      "stack_id": "sideboard",
+      "name": "Possible swaps",
+      "role": "Sideboard",
+      "entries": {}
+    }
+  ]
+}
