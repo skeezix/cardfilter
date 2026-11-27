@@ -20,6 +20,7 @@ pub(crate) struct AssetCardStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct AssetCacheStatus {
+    pub cache_directory: String,
     pub database_present: bool,
     pub cards: Vec<AssetCardStatus>,
     pub available_count: usize,
@@ -45,8 +46,8 @@ pub(crate) type ServiceResult<T> = Result<T, String>;
 #[cfg(feature = "desktop")]
 pub(crate) use crate::desktop_backend::{
     asset_cache_status, delete_card_art, fetch_card_art, fetch_card_database, load_application,
-    pick_and_load_card_pool, pick_and_load_decks, pick_directory, prepare_save_target,
-    purge_asset_cache, save_card_pool_file, save_decks_file,
+    open_asset_cache_directory, pick_and_load_card_pool, pick_and_load_decks, pick_directory,
+    prepare_save_target, purge_asset_cache, save_card_pool_file, save_decks_file,
 };
 
 #[cfg(not(feature = "desktop"))]
@@ -144,6 +145,11 @@ pub(crate) async fn delete_card_art(card_id: String) -> ServiceResult<bool> {
 #[cfg(not(feature = "desktop"))]
 pub(crate) async fn purge_asset_cache() -> ServiceResult<String> {
     Err("Purging the complete cache is available only in desktop mode".to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn open_asset_cache_directory() -> ServiceResult<String> {
+    Err("Opening the cache directory is available only in desktop mode".to_string())
 }
 
 #[cfg(feature = "desktop")]

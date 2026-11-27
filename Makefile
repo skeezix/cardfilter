@@ -1,4 +1,4 @@
-.PHONY: build_web build_desktop run_web run_desktop produce_appimage produce_dmg clean clean_desktop_cache check
+.PHONY: build_web build_desktop run_web run_desktop produce_appimage produce_dmg clean clean_desktop_cache check run_tests
 
 APPIMAGE_OUT_DIR ?= dist
 DMG_OUT_DIR ?= dist
@@ -40,3 +40,8 @@ check:
 	cargo fmt --all -- --check
 	cargo test --all-features
 	cargo clippy --all-targets --all-features -- -D warnings
+
+run_tests:
+	$(MAKE) check
+	$(MAKE) build_desktop
+	$(MAKE) build_web

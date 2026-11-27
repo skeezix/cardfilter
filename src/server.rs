@@ -232,6 +232,7 @@ pub async fn asset_cache_status() -> Result<AssetCacheStatus, ServerFnError> {
         .count();
     let no_source_count = cards.iter().filter(|card| !card.fetchable).count();
     Ok(AssetCacheStatus {
+        cache_directory: cache_root().display().to_string(),
         database_present,
         cards,
         available_count,

@@ -276,6 +276,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .asset_modal h2 { margin: .2rem 0 0; font-family: Georgia, serif; font-weight: 500; }
 .asset_intro { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
 .asset_body { min-height: 0; overflow: auto; padding-right: .2rem; }
+.asset_location { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; margin: 0 0 .7rem; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 7px; background: rgba(255,255,255,.018); }
+.asset_location strong { color: var(--muted); font-size: .66rem; text-transform: uppercase; letter-spacing: .06em; }
+.asset_location code { overflow: hidden; color: #d4ddd6; font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }
+.asset_location .button { padding: .35rem .55rem; font-size: .66rem; }
 .asset_summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; }
 .asset_stat { display: grid; gap: .2rem; padding: .75rem; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.018); }
 .asset_stat strong { font-size: 1.15rem; }

@@ -222,6 +222,7 @@ pub(crate) async fn asset_cache_status() -> Result<AssetCacheStatus> {
         .count();
     let no_source_count = cards.iter().filter(|card| !card.fetchable).count();
     Ok(AssetCacheStatus {
+        cache_directory: cache_root()?.display().to_string(),
         database_present,
         cards,
         available_count,
@@ -292,6 +293,27 @@ pub(crate) async fn delete_card_art(card_id: String) -> Result<bool> {
 
 pub(crate) async fn purge_asset_cache() -> Result<String> {
     purge_asset_cache_now()
+}
+
+pub(crate) async fn open_asset_cache_directory() -> Result<String> {
+    let directory = cache_root()?;
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("Could not create the asset cache directory: {error}"))?;
+
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(target_os = "linux")]
+    let mut command = std::process::Command::new("xdg-open");
+    #[cfg(target_os = "windows")]
+    let mut command = std::process::Command::new("explorer.exe");
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    return Err("Opening the cache directory is unsupported on this operating system".to_string());
+
+    command
+        .arg(&directory)
+        .spawn()
+        .map_err(|error| format!("Could not open the asset cache directory: {error}"))?;
+    Ok(format!("Opened {}", directory.display()))
 }
 
 pub(crate) fn purge_asset_cache_now() -> Result<String> {

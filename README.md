@@ -150,12 +150,12 @@ server process; in desktop mode it belongs to the application itself.
 ## Development checks
 
 ```bash
-cargo fmt --all -- --check
-cargo test --all-features
-cargo clippy --all-targets --all-features -- -D warnings
-make build_web
-make build_desktop
+make run_tests
 ```
+
+This runs the formatting check, all-feature unit tests, Clippy with warnings
+denied, and complete Dioxus builds for both desktop and web. For the quicker
+Rust-only subset without the two Dioxus builds, use `make check`.
 
 ## Structure
 

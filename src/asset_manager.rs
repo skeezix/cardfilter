@@ -1,6 +1,6 @@
 use crate::services::{
-    asset_cache_status, delete_card_art, fetch_card_art, fetch_card_database, purge_asset_cache,
-    AssetCardStatus,
+    asset_cache_status, delete_card_art, fetch_card_art, fetch_card_database,
+    open_asset_cache_directory, purge_asset_cache, AssetCardStatus,
 };
 use dioxus::prelude::*;
 
@@ -59,6 +59,25 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                     None => rsx! { div { class: "asset_loading", "Inspecting the local cache…" } },
                     Some(status) => rsx! {
                       div { class: "asset_body",
+                        div { class: "asset_location",
+                            strong { "Cache directory" }
+                            code { title: "{status.cache_directory}", "{status.cache_directory}" }
+                            if cfg!(feature = "desktop") {
+                                button {
+                                    class: "button ghost",
+                                    disabled: fetching() || purging(),
+                                    onclick: move |_| {
+                                        spawn(async move {
+                                            match open_asset_cache_directory().await {
+                                                Ok(result) => message.set(result),
+                                                Err(error) => message.set(format!("Could not open cache folder: {error}")),
+                                            }
+                                        });
+                                    },
+                                    "Open folder"
+                                }
+                            }
+                        }
                         section { class: "asset_summary",
                             div { class: if status.database_present { "asset_stat good" } else { "asset_stat missing" },
                                 strong { if status.database_present { "Ready" } else { "Missing" } }
