@@ -206,7 +206,9 @@ Cardfilter never loads card images directly into the gallery from RingsDB. Open
 
 - download or refresh the RingsDB card database;
 - inspect cached, missing, and unavailable artwork for every catalog card;
-- fetch only missing artwork, with progress and cooperative cancellation;
+- fetch only missing artwork, with progress and cooperative cancellation. In
+  desktop mode the native worker continues while the manager or application
+  window is hidden, and reopening the manager reconnects to its progress;
 - retry transient failures in a later pass; or
 - delete an individual cached image for cache-repair testing; and
 - in desktop mode, purge the complete card database and artwork cache after an

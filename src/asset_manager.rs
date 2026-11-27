@@ -1,6 +1,10 @@
+#[cfg(not(feature = "desktop"))]
+use crate::services::fetch_card_art;
+#[cfg(feature = "desktop")]
+use crate::services::{artwork_fetch_status, cancel_artwork_fetch, start_artwork_fetch};
 use crate::services::{
-    asset_cache_status, delete_card_art, fetch_card_art, fetch_card_database,
-    open_asset_cache_directory, purge_asset_cache, AssetCardStatus,
+    asset_cache_status, delete_card_art, fetch_card_database, open_asset_cache_directory,
+    purge_asset_cache, AssetCardStatus,
 };
 use dioxus::prelude::*;
 
@@ -16,6 +20,37 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
     let mut message = use_signal(String::new);
     let mut confirm_purge = use_signal(|| false);
     let mut purging = use_signal(|| false);
+
+    #[cfg(feature = "desktop")]
+    let _artwork_progress = use_future(move || async move {
+        loop {
+            if let Ok(status) = artwork_fetch_status().await {
+                let was_fetching = fetching();
+                let had_status = fetch_total() > 0;
+                fetching.set(status.running);
+                stop_requested.set(status.cancel_requested);
+                completed.set(status.completed);
+                fetch_total.set(status.total);
+                failures.set(status.failures);
+
+                if !status.running && status.total > 0 && (was_fetching || !had_status) {
+                    message.set(if status.cancel_requested {
+                        format!(
+                            "Cancelled after {} attempts; {} failed.",
+                            status.completed, status.failures
+                        )
+                    } else {
+                        format!(
+                            "Artwork pass finished; {} requests failed and may be retried.",
+                            status.failures
+                        )
+                    });
+                    cache.restart();
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        }
+    });
 
     let snapshot = cache().and_then(Result::ok);
     let cards: Vec<AssetCardStatus> = snapshot
@@ -49,7 +84,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                         p { class: "eyebrow", "Local-first data" }
                         h2 { id: "asset_manager_title", "Asset Cache Manager" }
                     }
-                    button { class: "icon_button", aria_label: "Close", disabled: fetching() || purging(), onclick: move |event| on_close.call(event), "×" }
+                    button { class: "icon_button", aria_label: "Close", disabled: purging(), onclick: move |event| on_close.call(event), "×" }
                 }
                 p { class: "asset_intro",
                     "Cardfilter always reads cards and artwork from this local cache. RingsDB is contacted only when you explicitly request a missing database or missing artwork."
@@ -125,7 +160,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                                 span { "Downloads sequentially from RingsDB; individual failures are skipped and can be retried later." }
                             }
                             if fetching() {
-                                button { class: "button danger", onclick: move |_| stop_requested.set(true), "Stop now" }
+                                span { class: "cache_status available", "Downloading in background" }
                             } else {
                                 button {
                                     class: "button primary",
@@ -143,6 +178,22 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                                             fetch_total.set(missing_ids.len());
                                             message.set("Fetching missing artwork…".to_string());
                                             let ids = missing_ids.clone();
+                                            #[cfg(feature = "desktop")]
+                                            spawn(async move {
+                                                match start_artwork_fetch(ids).await {
+                                                    Ok(status) => {
+                                                        fetching.set(status.running);
+                                                        completed.set(status.completed);
+                                                        fetch_total.set(status.total);
+                                                        failures.set(status.failures);
+                                                    }
+                                                    Err(error) => {
+                                                        fetching.set(false);
+                                                        message.set(format!("Could not start artwork download: {error}"));
+                                                    }
+                                                }
+                                            });
+                                            #[cfg(not(feature = "desktop"))]
                                             spawn(async move {
                                                 for card_id in ids {
                                                     if stop_requested() {
@@ -156,7 +207,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                                                 let stopped = stop_requested();
                                                 fetching.set(false);
                                                 message.set(if stopped {
-                                                    format!("Stopped after {} attempts; {} failed.", completed(), failures())
+                                                    format!("Cancelled after {} attempts; {} failed.", completed(), failures())
                                                 } else {
                                                     format!("Artwork pass finished; {} requests failed and may be retried.", failures())
                                                 });
@@ -223,6 +274,23 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                             div { class: "asset_progress",
                                 progress { max: fetch_total(), value: completed() }
                                 span { "{completed()} / {fetch_total()} · {percent}%" }
+                                if fetching() {
+                                    button {
+                                        class: "button danger compact",
+                                        disabled: stop_requested(),
+                                        onclick: move |_| {
+                                            stop_requested.set(true);
+                                            #[cfg(feature = "desktop")]
+                                            spawn(async move {
+                                                if let Err(error) = cancel_artwork_fetch().await {
+                                                    stop_requested.set(false);
+                                                    message.set(format!("Could not cancel artwork download: {error}"));
+                                                }
+                                            });
+                                        },
+                                        if stop_requested() { "Cancelling…" } else { "Cancel" }
+                                    }
+                                }
                             }
                         }
                         if !message().is_empty() {
@@ -294,7 +362,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
 
                 footer { class: "modal_footer",
                     span { "Restart or reload the workbench after cache changes so its card gallery is recalculated." }
-                    button { class: "button ghost", disabled: fetching() || purging(), onclick: move |event| on_close.call(event), "Close" }
+                    button { class: "button ghost", disabled: purging(), onclick: move |event| on_close.call(event), "Close" }
                 }
             }
         }

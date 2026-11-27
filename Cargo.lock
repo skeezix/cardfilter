@@ -458,6 +458,7 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -4663,6 +4664,7 @@ dependencies = [
  "bytes",
  "cookie",
  "cookie_store",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "http",

@@ -28,6 +28,16 @@ pub(crate) struct AssetCacheStatus {
     pub no_source_count: usize,
 }
 
+#[cfg(feature = "desktop")]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ArtworkFetchStatus {
+    pub running: bool,
+    pub cancel_requested: bool,
+    pub completed: usize,
+    pub total: usize,
+    pub failures: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct FileTarget {
     pub directory: String,
@@ -72,9 +82,10 @@ pub(crate) type ServiceResult<T> = Result<T, String>;
 
 #[cfg(feature = "desktop")]
 pub(crate) use crate::desktop_backend::{
-    asset_cache_status, delete_card_art, fetch_card_art, fetch_card_database, load_application,
-    open_asset_cache_directory, pick_and_load_card_pool, pick_and_load_decks, pick_directory,
-    prepare_save_target, purge_asset_cache, save_card_pool_file, save_decks_file, save_text_export,
+    artwork_fetch_status, asset_cache_status, cancel_artwork_fetch, delete_card_art,
+    fetch_card_database, load_application, open_asset_cache_directory, pick_and_load_card_pool,
+    pick_and_load_decks, pick_directory, prepare_save_target, purge_asset_cache,
+    save_card_pool_file, save_decks_file, save_text_export, start_artwork_fetch,
 };
 
 #[cfg(not(feature = "desktop"))]

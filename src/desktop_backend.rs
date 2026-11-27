@@ -7,13 +7,32 @@ use crate::domain::{
     ApplicationData, CardDefinition, CardPoolFile, DecksFile, PackDefinition, StackRole, Workspace,
 };
 use crate::services::{
-    AssetCacheStatus, AssetCardStatus, ExportFormat, FileTarget, SaveFileOutcome,
+    ArtworkFetchStatus, AssetCacheStatus, AssetCardStatus, ExportFormat, FileTarget,
+    SaveFileOutcome,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex, OnceLock,
+};
 
 type Result<T> = std::result::Result<T, String>;
+
+static ARTWORK_FETCH_STATUS: OnceLock<Mutex<ArtworkFetchStatus>> = OnceLock::new();
+static ARTWORK_FETCH_CANCEL: AtomicBool = AtomicBool::new(false);
+
+fn artwork_status_cell() -> &'static Mutex<ArtworkFetchStatus> {
+    ARTWORK_FETCH_STATUS.get_or_init(|| Mutex::new(ArtworkFetchStatus::default()))
+}
+
+fn with_artwork_status<T>(update: impl FnOnce(&mut ArtworkFetchStatus) -> T) -> T {
+    let mut status = artwork_status_cell()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    update(&mut status)
+}
 
 #[derive(Debug, Deserialize)]
 struct RawCard {
@@ -263,21 +282,105 @@ pub(crate) async fn fetch_card_database() -> Result<String> {
     Ok("Downloaded the RingsDB card database".to_string())
 }
 
-pub(crate) async fn fetch_card_art(card_id: String) -> Result<bool> {
-    validate_card_id(&card_id)?;
-    let card = read_card_database()?
+pub(crate) async fn start_artwork_fetch(card_ids: Vec<String>) -> Result<ArtworkFetchStatus> {
+    if with_artwork_status(|status| status.running) {
+        return Err("An artwork download is already running".to_string());
+    }
+
+    let sources: BTreeMap<String, String> = read_card_database()?
         .into_iter()
-        .find(|card| card.code == card_id)
-        .ok_or_else(|| "Card is not in the local database".to_string())?;
-    let Some(image_source) = card.imagesrc.filter(|path| !path.is_empty()) else {
-        return Ok(false);
+        .filter_map(|card| card.imagesrc.map(|source| (card.code, source)))
+        .collect();
+    let mut downloads = Vec::with_capacity(card_ids.len());
+    for card_id in card_ids {
+        validate_card_id(&card_id)?;
+        if let Some(source) = sources.get(&card_id).filter(|source| !source.is_empty()) {
+            downloads.push((card_id, source.clone()));
+        }
+    }
+
+    ARTWORK_FETCH_CANCEL.store(false, Ordering::Release);
+    let initial = ArtworkFetchStatus {
+        running: !downloads.is_empty(),
+        cancel_requested: false,
+        completed: 0,
+        total: downloads.len(),
+        failures: 0,
     };
+    with_artwork_status(|status| *status = initial.clone());
+
+    if downloads.is_empty() {
+        return Ok(initial);
+    }
+
+    std::thread::Builder::new()
+        .name("cardfilter-artwork-fetch".to_string())
+        .spawn(move || run_artwork_fetch(downloads))
+        .map_err(|error| {
+            with_artwork_status(|status| status.running = false);
+            format!("Could not start the artwork download worker: {error}")
+        })?;
+    Ok(initial)
+}
+
+pub(crate) async fn artwork_fetch_status() -> Result<ArtworkFetchStatus> {
+    Ok(with_artwork_status(|status| status.clone()))
+}
+
+pub(crate) async fn cancel_artwork_fetch() -> Result<ArtworkFetchStatus> {
+    ARTWORK_FETCH_CANCEL.store(true, Ordering::Release);
+    Ok(with_artwork_status(|status| {
+        if status.running {
+            status.cancel_requested = true;
+        }
+        status.clone()
+    }))
+}
+
+fn run_artwork_fetch(downloads: Vec<(String, String)>) {
+    let client = match reqwest::blocking::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .timeout(std::time::Duration::from_secs(45))
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => {
+            with_artwork_status(|status| {
+                status.failures = status.total;
+                status.completed = status.total;
+                status.running = false;
+            });
+            return;
+        }
+    };
+
+    for (card_id, image_source) in downloads {
+        if ARTWORK_FETCH_CANCEL.load(Ordering::Acquire) {
+            break;
+        }
+        let failed = fetch_card_art_blocking(&client, &card_id, &image_source).is_err();
+        with_artwork_status(|status| {
+            status.completed += 1;
+            if failed {
+                status.failures += 1;
+            }
+        });
+    }
+    with_artwork_status(|status| status.running = false);
+}
+
+fn fetch_card_art_blocking(
+    client: &reqwest::blocking::Client,
+    card_id: &str,
+    image_source: &str,
+) -> Result<()> {
     let url = format!(
         "https://ringsdb.com/{}",
         image_source.trim_start_matches('/')
     );
-    let response = reqwest::get(url)
-        .await
+    let response = client
+        .get(url)
+        .send()
         .map_err(|error| format!("Artwork request failed: {error}"))?
         .error_for_status()
         .map_err(|error| format!("RingsDB returned an error: {error}"))?;
@@ -291,10 +394,8 @@ pub(crate) async fn fetch_card_art(card_id: String) -> Result<bool> {
     }
     let bytes = response
         .bytes()
-        .await
         .map_err(|error| format!("Could not read artwork: {error}"))?;
-    write_atomically(&art_path(&card_id)?, &bytes)?;
-    Ok(true)
+    write_atomically(&art_path(card_id)?, &bytes)
 }
 
 pub(crate) async fn delete_card_art(card_id: String) -> Result<bool> {
