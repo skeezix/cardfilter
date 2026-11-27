@@ -1,7 +1,27 @@
 # Cardfilter
 
-A Rust/Dioxus learning project for building and exploring card pools, decks,
+A Dioxus learning project for building and exploring card pools, decks,
 sideboards, and temporary idea stacks for *The Lord of the Rings LCG*.
+
+The goal of this application is to present a workspace where the main component is 'card stacks',
+where a stack could represent..
+
+- a card pool
+- a target deck
+- a sideboard
+- any number of scratch experiment stacks
+
+The card pool and decks are managed separately, such that you can define a card pool
+and save it for later deckbuilding; ex.. if you're on some particular expansion and want
+only the Core plus some subset of expansions and APs, you could set that card pool up, save
+it for later, and work on a deck.
+
+Cards can be pushed from one stack to another, or pulled from one stack to another.
+
+Click on a stack to go into the stack viewer with various modes (gallery, list, or single
+card focus). Plenty of search and filter options exist so you can narrow in on what you're
+looking for.
+
 
 The same shared UI and domain code supports two local execution modes:
 
@@ -14,7 +34,17 @@ development artwork cache. Desktop builds bundle the small metadata seed but
 not the artwork cache; the in-app Asset Cache Manager constructs a per-user
 artwork cache from RingsDB.
 
-## Everyday commands
+## A note on Slop
+
+There is a significant amount of both human and LLM at work here, as I'm learning Dioxus. I'm
+a developer of multiple decades of experience in dozens of languages, but thought it would be
+fun to pull in AI to help with the frontend UI and expressing it in both desktop and
+web form. 
+
+Think of that what you will.
+
+
+## Lifecycle
 
 The Makefile records the complete `dx` feature combinations so web and desktop
 cannot accidentally be mixed.
