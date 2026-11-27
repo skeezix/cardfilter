@@ -1,5 +1,5 @@
 use crate::domain::{CardDefinition, CardStack, FilterSpec, PackDefinition, StackRole};
-use crate::ui::{card_art_src, EmptyStack, FilterPanel};
+use crate::ui::{card_art_src, CardHoverSummary, EmptyStack, FilterPanel};
 use crate::workbench::TransferItem;
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
@@ -181,6 +181,7 @@ pub(crate) fn PullModal(
                                         img { src: card_art_src(&card), alt: "{card.name}", loading: "lazy" }
                                         strong { "{card.name}" }
                                         span { {format!("{} · {}", card.cost.clone().unwrap_or_else(|| "—".into()), card.traits)} }
+                                        CardHoverSummary { card: card.clone() }
                                     }
                                 }
                             }
@@ -190,7 +191,10 @@ pub(crate) fn PullModal(
                                 tbody { for card in cards.clone() {
                                     tr {
                                         td { input { r#type: "checkbox", checked: selection.read().contains(&card.card_id), onchange: { let card_id = card.card_id.clone(); move |_| toggle_set(&mut selection, card_id.clone()) } } }
-                                        td { strong { "{card.name}" } }
+                                        td { class: "list_card_cell",
+                                            strong { "{card.name}" }
+                                            CardHoverSummary { card: card.clone() }
+                                        }
                                         td { {card.cost.clone().unwrap_or_else(|| "—".into())} }
                                         td { "{card.traits}" }
                                         td { "{card.pack_name}" }

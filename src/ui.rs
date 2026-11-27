@@ -416,7 +416,7 @@ pub(crate) fn FocusView(
 }
 
 #[component]
-fn CardHoverSummary(card: CardDefinition) -> Element {
+pub(crate) fn CardHoverSummary(card: CardDefinition) -> Element {
     rsx! {
         aside { class: "card_hover_summary", aria_hidden: "true",
             div { class: "hover_summary_heading",
