@@ -173,7 +173,7 @@ pub(crate) fn PullModal(
                         } else if gallery() {
                             div { class: "picker_grid", style: "--gallery-card-width: {gallery_card_width()}px",
                                 for card in cards.clone() {
-                                    label { class: if selection.read().contains(&card.card_id) { "picker_card selected" } else { "picker_card" },
+                                    label { key: "{card.card_id}", class: if selection.read().contains(&card.card_id) { "picker_card selected" } else { "picker_card" },
                                         input {
                                             r#type: "checkbox",
                                             checked: selection.read().contains(&card.card_id),
@@ -182,7 +182,7 @@ pub(crate) fn PullModal(
                                                 move |_| toggle_set(&mut selection, card_id.clone())
                                             },
                                         }
-                                        img { src: card_art_src(&card), alt: "{card.name}", loading: "lazy" }
+                                        img { src: card_art_src(&card), alt: "{card.name}", loading: "lazy", decoding: "async" }
                                         strong { "{card.name}" }
                                         span { {format!("{} · {}", card.cost.clone().unwrap_or_else(|| "—".into()), card.traits)} }
                                         CardHoverSummary { card: card.clone() }
@@ -193,7 +193,7 @@ pub(crate) fn PullModal(
                             table { class: "transfer_table picker_table",
                                 thead { tr { th { "Pick" } th { "Card" } th { "Cost" } th { "Traits" } th { "Pack" } } }
                                 tbody { for card in cards.clone() {
-                                    tr {
+                                    tr { key: "{card.card_id}",
                                         td { input { r#type: "checkbox", checked: selection.read().contains(&card.card_id), onchange: { let card_id = card.card_id.clone(); move |_| toggle_set(&mut selection, card_id.clone()) } } }
                                         td { class: "list_card_cell",
                                             strong { "{card.name}" }

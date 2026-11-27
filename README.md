@@ -52,6 +52,11 @@ equivalent explicit command is:
 dx serve --desktop --no-default-features --features desktop --fullstack false
 ```
 
+`run_desktop` is a debug/hot-reload development build. Packaged AppImage and
+DMG targets use optimized release builds and are the better comparison for
+end-user rendering performance. Cardfilter disables Dioxus's default native
+menu bar because it can appear as empty menus under Linux desktop environments.
+
 ### Build without running
 
 ```bash

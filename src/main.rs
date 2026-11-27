@@ -41,6 +41,11 @@ fn main() {
             }
         }
     }
+    #[cfg(feature = "desktop")]
+    dioxus::LaunchBuilder::desktop()
+        .with_cfg(dioxus::desktop::Config::new().with_menu(None))
+        .launch(App);
+    #[cfg(not(feature = "desktop"))]
     dioxus::launch(App);
 }
 

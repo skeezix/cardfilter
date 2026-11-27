@@ -70,14 +70,30 @@ pub(crate) fn Workbench(
     let mut editing_stack_name = use_signal(|| false);
     let mut stack_name_draft = use_signal(String::new);
 
-    let stack = workspace().selected_stack().cloned();
-    let unavailable = workspace().unavailable_in_selected();
-    let stack_cards = cards_in_selected_stack(&catalog, &workspace(), &FilterSpec::default());
-    let visible_cards = cards_in_selected_stack(&catalog, &workspace(), &filter());
-    let transfer_targets: Vec<CardStack> = workspace()
+    let catalog_for_stack_cards = catalog.clone();
+    let stack_cards_cache = use_memo(move || {
+        cards_in_selected_stack(
+            &catalog_for_stack_cards,
+            &workspace(),
+            &FilterSpec::default(),
+        )
+    });
+    let catalog_for_visible_cards = catalog.clone();
+    let visible_cards_cache = use_memo(move || {
+        cards_in_selected_stack(&catalog_for_visible_cards, &workspace(), &filter())
+    });
+
+    // A signal read clones its value. Keep one render snapshot instead of repeatedly
+    // cloning the complete workspace and every stack entry map.
+    let workspace_snapshot = workspace();
+    let stack = workspace_snapshot.selected_stack().cloned();
+    let unavailable = workspace_snapshot.unavailable_in_selected();
+    let stack_cards = stack_cards_cache();
+    let visible_cards = visible_cards_cache();
+    let transfer_targets: Vec<CardStack> = workspace_snapshot
         .stacks
         .iter()
-        .filter(|candidate| candidate.stack_id != workspace().selected_stack_id)
+        .filter(|candidate| candidate.stack_id != workspace_snapshot.selected_stack_id)
         .cloned()
         .collect();
     if !transfer_targets
@@ -92,16 +108,29 @@ pub(crate) fn Workbench(
         );
     }
 
-    let pull_sources = pull_source_options(&workspace());
-    let pull_source_cards = cards_in_source(&catalog, &workspace(), &pull_source());
+    // The catalog can contain thousands of records. Do not clone and filter it
+    // for the pull picker while that modal is closed.
+    let pull_sources = if show_pull() {
+        pull_source_options(&workspace_snapshot)
+    } else {
+        Vec::new()
+    };
+    let pull_source_cards = if show_pull() {
+        cards_in_source(&catalog, &workspace_snapshot, &pull_source())
+    } else {
+        Vec::new()
+    };
     let pull_source_total = pull_source_cards.len();
+    let pull_filter_snapshot = pull_filter();
+    let pull_query = pull_filter_snapshot.query.trim().to_lowercase();
     let pull_visible_cards: Vec<CardDefinition> = pull_source_cards
         .iter()
-        .filter(|card| card.matches(&pull_filter()))
+        .filter(|card| card.matches_normalized_query(&pull_filter_snapshot, &pull_query))
         .cloned()
         .collect();
-    let pull_can_move = pull_source() != "catalog"
-        && workspace()
+    let pull_can_move = show_pull()
+        && pull_source() != "catalog"
+        && workspace_snapshot
             .stacks
             .iter()
             .find(|candidate| candidate.stack_id == pull_source())
@@ -109,17 +138,17 @@ pub(crate) fn Workbench(
     let catalog_for_pull_copy = catalog.clone();
     let catalog_for_pull_move = catalog.clone();
     let browser_stack = stack.clone();
-    let pool_filename = workspace()
+    let pool_filename = workspace_snapshot
         .pool()
         .map(|pool| format!("card_pool_{}.json", portable_filename_component(&pool.name)))
         .unwrap_or_else(|| "card_pool_untitled.json".to_string());
-    let decks_filename = workspace()
+    let decks_filename = workspace_snapshot
         .stacks
         .iter()
         .find(|stack| stack.role == StackRole::Deck)
         .map(|deck| format!("decks_{}.json", portable_filename_component(&deck.name)))
         .unwrap_or_else(|| "decks_untitled.json".to_string());
-    let workshop_name = workspace()
+    let workshop_name = workspace_snapshot
         .pool()
         .map(|pool| format!("{} workshop", pool.name))
         .unwrap_or_else(|| "Card pool workshop".to_string());
@@ -134,7 +163,7 @@ pub(crate) fn Workbench(
         main { class: "workbench", id: "workspace",
             section { class: "workspace_header",
                 div {
-                    p { class: "eyebrow", "{workspace().game_name}" }
+                    p { class: "eyebrow", "{workspace_snapshot.game_name}" }
                     h1 { "{workshop_name}" }
                     p { class: "workspace_summary",
                         "Build from a pool, test ideas in disposable stacks, and keep unavailable cards visible instead of losing work."
@@ -184,7 +213,7 @@ pub(crate) fn Workbench(
                     }
                     button {
                         class: "button ghost",
-                        disabled: workspace().stacks.iter().all(|stack| !matches!(stack.role, StackRole::Deck | StackRole::Sideboard)),
+                        disabled: workspace_snapshot.stacks.iter().all(|stack| !matches!(stack.role, StackRole::Deck | StackRole::Sideboard)),
                         onclick: move |_| save_kind.set(Some(SaveKind::Decks)),
                         "Save decks"
                     }
@@ -219,10 +248,11 @@ pub(crate) fn Workbench(
             section { class: "tabletop", aria_label: "Card stacks",
                 div { class: "stack_lane primary_lane",
                     p { class: "lane_label", "Foundation" }
-                    for current_stack in workspace().stacks.iter().filter(|stack| stack.role == StackRole::CardPool) {
+                    for current_stack in workspace_snapshot.stacks.iter().filter(|stack| stack.role == StackRole::CardPool) {
                         StackTile {
+                            key: "{current_stack.stack_id}",
                             stack: current_stack.clone(),
-                            selected: current_stack.stack_id == workspace().selected_stack_id,
+                            selected: current_stack.stack_id == workspace_snapshot.selected_stack_id,
                             invalid_count: 0,
                             on_select: move |stack_id: String| {
                                 workspace.write().selected_stack_id = stack_id;
@@ -234,11 +264,12 @@ pub(crate) fn Workbench(
                 }
                 div { class: "stack_lane",
                     p { class: "lane_label", "Deck construction" }
-                    for current_stack in workspace().stacks.iter().filter(|stack| matches!(stack.role, StackRole::Deck | StackRole::Sideboard)) {
+                    for current_stack in workspace_snapshot.stacks.iter().filter(|stack| matches!(stack.role, StackRole::Deck | StackRole::Sideboard)) {
                         StackTile {
+                            key: "{current_stack.stack_id}",
                             stack: current_stack.clone(),
-                            selected: current_stack.stack_id == workspace().selected_stack_id,
-                            invalid_count: invalid_count_for(current_stack, &workspace()),
+                            selected: current_stack.stack_id == workspace_snapshot.selected_stack_id,
+                            invalid_count: invalid_count_for(current_stack, &workspace_snapshot),
                             on_select: move |stack_id: String| {
                                 workspace.write().selected_stack_id = stack_id;
                                 selected_card_id.set(String::new());
@@ -249,11 +280,12 @@ pub(crate) fn Workbench(
                 }
                 div { class: "stack_lane idea_lane",
                     p { class: "lane_label", "Ideas and experiments" }
-                    for current_stack in workspace().stacks.iter().filter(|stack| stack.role == StackRole::Experiment) {
+                    for current_stack in workspace_snapshot.stacks.iter().filter(|stack| stack.role == StackRole::Experiment) {
                         StackTile {
+                            key: "{current_stack.stack_id}",
                             stack: current_stack.clone(),
-                            selected: current_stack.stack_id == workspace().selected_stack_id,
-                            invalid_count: invalid_count_for(current_stack, &workspace()),
+                            selected: current_stack.stack_id == workspace_snapshot.selected_stack_id,
+                            invalid_count: invalid_count_for(current_stack, &workspace_snapshot),
                             on_select: move |stack_id: String| {
                                 workspace.write().selected_stack_id = stack_id;
                                 selected_card_id.set(String::new());
@@ -599,7 +631,7 @@ pub(crate) fn Workbench(
             SaveFileModal {
                 kind,
                 base_filename: if kind == SaveKind::CardPool { pool_filename.clone() } else { decks_filename.clone() },
-                workspace: workspace(),
+                workspace: workspace_snapshot.clone(),
                 catalog: catalog.clone(),
                 on_saved: move |path| {
                     status.set(format!("Saved to {path}"));

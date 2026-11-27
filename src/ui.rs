@@ -237,12 +237,12 @@ pub(crate) fn CardGallery(
     rsx! {
         div { class: "card_grid", style: "--gallery-card-width: {gallery_card_width}px",
             for card in cards {
-                article { class: if unavailable.contains(&card.card_id) { "card_item unavailable" } else { "card_item" },
+                article { key: "{card.card_id}", class: if unavailable.contains(&card.card_id) { "card_item unavailable" } else { "card_item" },
                     button { class: "card_art_button", onclick: {
                         let card_id = card.card_id.clone();
                         move |_| on_focus.call(card_id.clone())
                     },
-                        img { src: card_art_src(&card), alt: "{card.name}", loading: "lazy" }
+                        img { src: card_art_src(&card), alt: "{card.name}", loading: "lazy", decoding: "async" }
                         if !card.has_art { span { class: "missing_art", "Artwork not bundled" } }
                         if unavailable.contains(&card.card_id) { span { class: "unavailable_badge", "Unavailable" } }
                     }
@@ -328,7 +328,7 @@ pub(crate) fn CardList(
                 } }
                 tbody {
                     for card in cards {
-                        tr { class: if unavailable.contains(&card.card_id) { "unavailable" } else { "" },
+                        tr { key: "{card.card_id}", class: if unavailable.contains(&card.card_id) { "unavailable" } else { "" },
                             td { class: "list_card_cell",
                                 button { class: "card_name_button", onclick: {
                                     let card_id = card.card_id.clone();
@@ -445,13 +445,14 @@ pub(crate) fn FocusView(
             div { class: "thumbnail_rail",
                 for rail_card in cards.iter().skip(index.saturating_sub(4)).take(9) {
                     button {
+                        key: "{rail_card.card_id}",
                         class: if rail_card.card_id == card.card_id { "active" } else { "" },
                         title: "{rail_card.name}",
                         onclick: {
                             let card_id = rail_card.card_id.clone();
                             move |_| selected_card_id.set(card_id.clone())
                         },
-                        img { src: card_art_src(rail_card), alt: "" }
+                        img { src: card_art_src(rail_card), alt: "", loading: "lazy", decoding: "async" }
                     }
                 }
             }

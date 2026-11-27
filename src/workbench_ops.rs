@@ -33,10 +33,11 @@ pub(crate) fn cards_in_selected_stack(
     let Some(stack) = workspace.selected_stack() else {
         return Vec::new();
     };
+    let query = filter.query.trim().to_lowercase();
     catalog
         .iter()
         .filter(|card| stack.entries.contains_key(&card.card_id))
-        .filter(|card| card.matches(filter))
+        .filter(|card| card.matches_normalized_query(filter, &query))
         .cloned()
         .collect()
 }

@@ -18,13 +18,18 @@ pub struct CardDefinition {
 }
 
 impl CardDefinition {
+    #[cfg(test)]
     pub fn matches(&self, filter: &FilterSpec) -> bool {
         let query = filter.query.trim().to_lowercase();
+        self.matches_normalized_query(filter, &query)
+    }
+
+    pub(crate) fn matches_normalized_query(&self, filter: &FilterSpec, query: &str) -> bool {
         let text_matches = query.is_empty()
-            || self.name.to_lowercase().contains(&query)
-            || self.traits.to_lowercase().contains(&query)
-            || self.text.to_lowercase().contains(&query)
-            || self.pack_name.to_lowercase().contains(&query);
+            || contains_case_insensitive(&self.name, query)
+            || contains_case_insensitive(&self.traits, query)
+            || contains_case_insensitive(&self.text, query)
+            || contains_case_insensitive(&self.pack_name, query);
         let type_matches = filter.card_type == "all" || self.card_type == filter.card_type;
         let sphere_matches = filter.sphere == "all" || self.sphere == filter.sphere;
         let cost_matches = filter.costs.is_empty()
@@ -43,6 +48,17 @@ impl CardDefinition {
             && pack_matches
             && release_matches
             && art_matches
+    }
+}
+
+fn contains_case_insensitive(haystack: &str, lowercase_needle: &str) -> bool {
+    if lowercase_needle.is_ascii() {
+        haystack
+            .as_bytes()
+            .windows(lowercase_needle.len())
+            .any(|window| window.eq_ignore_ascii_case(lowercase_needle.as_bytes()))
+    } else {
+        haystack.to_lowercase().contains(lowercase_needle)
     }
 }
 
