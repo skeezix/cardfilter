@@ -262,8 +262,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .save_file_modal { width: min(680px, 96vw); padding: 1.35rem; border: 1px solid var(--line); border-radius: 14px; background: #151e18; box-shadow: 0 30px 90px rgba(0,0,0,.55); }
 .save_intent, .save_loading { margin: .8rem 0 1rem; color: var(--muted); font-size: .82rem; line-height: 1.5; }
 .save_field { display: grid; gap: .38rem; margin-top: .85rem; color: var(--muted); font-size: .7rem; }
-.save_field input, .directory_control output { min-width: 0; height: 40px; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: #0c130f; }
-.save_field input { width: 100%; }
+.save_field input, .save_field select, .directory_control output { min-width: 0; height: 40px; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: #0c130f; }
+.save_field input, .save_field select { width: 100%; }
 .directory_control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
 .directory_control output { display: block; overflow: hidden; line-height: 38px; text-overflow: ellipsis; white-space: nowrap; }
 .directory_control .icon_button { border-radius: 7px; }

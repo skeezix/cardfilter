@@ -40,6 +40,33 @@ pub(crate) enum SaveFileOutcome {
     AlreadyExists { path: String },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum ExportFormat {
+    Json,
+    StandardMarkdown,
+    PlainText,
+}
+
+impl ExportFormat {
+    pub(crate) fn extension(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::StandardMarkdown => "md",
+            Self::PlainText => "txt",
+        }
+    }
+
+    pub(crate) fn apply_extension(self, filename: &str) -> String {
+        let lower = filename.to_ascii_lowercase();
+        let stem = [".json", ".md", ".txt"]
+            .into_iter()
+            .find(|suffix| lower.ends_with(suffix))
+            .map(|suffix| &filename[..filename.len() - suffix.len()])
+            .unwrap_or(filename);
+        format!("{stem}.{}", self.extension())
+    }
+}
+
 #[cfg(not(feature = "desktop"))]
 pub(crate) type ServiceResult<T> = Result<T, String>;
 
@@ -47,7 +74,7 @@ pub(crate) type ServiceResult<T> = Result<T, String>;
 pub(crate) use crate::desktop_backend::{
     asset_cache_status, delete_card_art, fetch_card_art, fetch_card_database, load_application,
     open_asset_cache_directory, pick_and_load_card_pool, pick_and_load_decks, pick_directory,
-    prepare_save_target, purge_asset_cache, save_card_pool_file, save_decks_file,
+    prepare_save_target, purge_asset_cache, save_card_pool_file, save_decks_file, save_text_export,
 };
 
 #[cfg(not(feature = "desktop"))]
@@ -61,8 +88,9 @@ pub(crate) async fn load_application() -> ServiceResult<ApplicationData> {
 pub(crate) async fn prepare_save_target(
     base_filename: String,
     uniquify: bool,
+    format: ExportFormat,
 ) -> ServiceResult<FileTarget> {
-    server::prepare_save_target(base_filename, uniquify)
+    server::prepare_save_target(base_filename, uniquify, format)
         .await
         .map_err(|error| error.to_string())
 }
@@ -72,8 +100,21 @@ pub(crate) async fn pick_directory(
     current_directory: String,
     base_filename: String,
     uniquify: bool,
+    format: ExportFormat,
 ) -> ServiceResult<Option<FileTarget>> {
-    server::pick_directory(current_directory, base_filename, uniquify)
+    server::pick_directory(current_directory, base_filename, uniquify, format)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn save_text_export(
+    target: FileTarget,
+    contents: String,
+    format: ExportFormat,
+    overwrite: bool,
+) -> ServiceResult<SaveFileOutcome> {
+    server::save_text_export(target, contents, format, overwrite)
         .await
         .map_err(|error| error.to_string())
 }

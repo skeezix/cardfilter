@@ -3,7 +3,7 @@ use crate::domain::{ApplicationData, CardPoolFile, DecksFile};
 use crate::domain::{CardDefinition, PackDefinition, Workspace};
 #[cfg(feature = "server")]
 use crate::services::AssetCardStatus;
-use crate::services::{AssetCacheStatus, FileTarget, SaveFileOutcome};
+use crate::services::{AssetCacheStatus, ExportFormat, FileTarget, SaveFileOutcome};
 use dioxus::prelude::*;
 #[cfg(feature = "server")]
 use serde::{Deserialize, Serialize};
@@ -95,9 +95,10 @@ pub async fn load_application() -> Result<ApplicationData, ServerFnError> {
 pub async fn prepare_save_target(
     base_filename: String,
     uniquify: bool,
+    format: ExportFormat,
 ) -> Result<FileTarget, ServerFnError> {
     let directory = default_export_directory()?;
-    let filename = available_filename(&directory, &base_filename, uniquify)?;
+    let filename = available_filename(&directory, &base_filename, uniquify, format)?;
     Ok(FileTarget {
         directory: directory.display().to_string(),
         filename,
@@ -109,6 +110,7 @@ pub async fn pick_directory(
     current_directory: String,
     base_filename: String,
     uniquify: bool,
+    format: ExportFormat,
 ) -> Result<Option<FileTarget>, ServerFnError> {
     let starting_directory = if current_directory.is_empty() {
         default_export_directory()?
@@ -118,7 +120,7 @@ pub async fn pick_directory(
     let Some(directory) = native_pick_folder(&starting_directory).await? else {
         return Ok(None);
     };
-    let filename = available_filename(&directory, &base_filename, uniquify)?;
+    let filename = available_filename(&directory, &base_filename, uniquify, format)?;
     Ok(Some(FileTarget {
         directory: directory.display().to_string(),
         filename,
@@ -158,6 +160,21 @@ pub async fn save_decks_file(
         return Err(ServerFnError::new("Invalid Cardfilter decks document"));
     }
     save_json_file(target, &file, overwrite)
+}
+
+#[post("/api/files/export-text")]
+pub async fn save_text_export(
+    target: FileTarget,
+    contents: String,
+    format: ExportFormat,
+    overwrite: bool,
+) -> Result<SaveFileOutcome, ServerFnError> {
+    if format == ExportFormat::Json {
+        return Err(ServerFnError::new(
+            "JSON documents must use the structured save operation",
+        ));
+    }
+    save_bytes_file(target, contents.as_bytes(), format, overwrite)
 }
 
 #[post("/api/files/load-card-pool")]
@@ -465,7 +482,10 @@ async fn native_pick_json_file(
 }
 
 #[cfg(feature = "server")]
-fn normalize_json_filename(filename: &str) -> Result<String, ServerFnError> {
+fn normalize_export_filename(
+    filename: &str,
+    format: ExportFormat,
+) -> Result<String, ServerFnError> {
     let trimmed = filename.trim();
     if trimmed.is_empty() {
         return Err(ServerFnError::new("Filename cannot be empty"));
@@ -479,11 +499,7 @@ fn normalize_json_filename(filename: &str) -> Result<String, ServerFnError> {
             "Filename must not contain directory separators",
         ));
     }
-    if trimmed.to_lowercase().ends_with(".json") {
-        Ok(trimmed.to_string())
-    } else {
-        Ok(format!("{trimmed}.json"))
-    }
+    Ok(format.apply_extension(trimmed))
 }
 
 #[cfg(feature = "server")]
@@ -491,19 +507,21 @@ fn available_filename(
     directory: &std::path::Path,
     base_filename: &str,
     uniquify: bool,
+    format: ExportFormat,
 ) -> Result<String, ServerFnError> {
     if !directory.is_dir() {
         return Err(ServerFnError::new(
             "The selected export folder does not exist",
         ));
     }
-    let base = normalize_json_filename(base_filename)?;
+    let base = normalize_export_filename(base_filename, format)?;
     if !uniquify || !directory.join(&base).exists() {
         return Ok(base);
     }
-    let stem = base.strip_suffix(".json").unwrap_or(&base);
+    let suffix = format!(".{}", format.extension());
+    let stem = base.strip_suffix(&suffix).unwrap_or(&base);
     for number in 1..=9999 {
-        let candidate = format!("{stem}_{number}.json");
+        let candidate = format!("{stem}_{number}{suffix}");
         if !directory.join(&candidate).exists() {
             return Ok(candidate);
         }
@@ -519,22 +537,32 @@ fn save_json_file<T: Serialize>(
     value: &T,
     overwrite: bool,
 ) -> Result<SaveFileOutcome, ServerFnError> {
+    let json = serde_json::to_vec_pretty(value)
+        .map_err(|error| ServerFnError::new(format!("Could not serialize JSON: {error}")))?;
+    save_bytes_file(target, &json, ExportFormat::Json, overwrite)
+}
+
+#[cfg(feature = "server")]
+fn save_bytes_file(
+    target: FileTarget,
+    bytes: &[u8],
+    format: ExportFormat,
+    overwrite: bool,
+) -> Result<SaveFileOutcome, ServerFnError> {
     let directory = std::path::PathBuf::from(target.directory);
     if !directory.is_dir() {
         return Err(ServerFnError::new(
             "The selected destination folder does not exist",
         ));
     }
-    let filename = normalize_json_filename(&target.filename)?;
+    let filename = normalize_export_filename(&target.filename, format)?;
     let destination = directory.join(filename);
     if destination.exists() && !overwrite {
         return Ok(SaveFileOutcome::AlreadyExists {
             path: destination.display().to_string(),
         });
     }
-    let json = serde_json::to_vec_pretty(value)
-        .map_err(|error| ServerFnError::new(format!("Could not serialize JSON: {error}")))?;
-    write_atomically(&destination, &json)?;
+    write_atomically(&destination, bytes)?;
     Ok(SaveFileOutcome::Saved {
         path: destination.display().to_string(),
     })
@@ -595,7 +623,12 @@ mod tests {
         std::fs::write(directory.join("decks_three_hunters.json"), b"{}").unwrap();
         std::fs::write(directory.join("decks_three_hunters_1.json"), b"{}").unwrap();
 
-        let suggestion = available_filename(&directory, "decks_three_hunters.json", true);
+        let suggestion = available_filename(
+            &directory,
+            "decks_three_hunters.json",
+            true,
+            ExportFormat::Json,
+        );
 
         assert_eq!(suggestion.unwrap(), "decks_three_hunters_2.json");
         std::fs::remove_dir_all(directory).unwrap();

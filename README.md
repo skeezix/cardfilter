@@ -132,14 +132,20 @@ distribution. Wider distribution without macOS security warnings additionally
 requires an Apple Developer ID, code signing, and notarization; those credentials
 are intentionally not part of this Make target.
 
-Persistence is intentionally split into two portable, human-readable JSON
-formats:
+Persistence is intentionally split into two portable JSON document formats:
 
 - **Save/Load card pool** handles only the named card pool. Its suggested name
   is `card_pool_<pool name>.json`.
 - **Save/Load decks** handles the decks and sideboards in **Deck construction**.
   Its suggested name is `decks_<main deck name>.json`; the app adds `_1`, `_2`,
   and so on when necessary to suggest an unused name.
+
+Both save dialogs also offer export-only **Standard Markdown** (`.md`) and
+**Plain text** (`.txt`) formats. Changing the format updates the filename
+extension automatically. Deck Markdown starts with `# Deck <name>` and contains
+`## Deck` and `## Sideboard` sections; card-pool Markdown starts with
+`# Cardpool: <name>`. Exports list readable card names and quantities. Only the
+JSON documents can be loaded back into Cardfilter.
 
 Temporary experiment/idea stacks are session-only. Save dialogs show the
 destination and editable filename, offer a native folder picker, and require an

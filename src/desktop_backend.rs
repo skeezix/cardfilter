@@ -6,7 +6,9 @@
 use crate::domain::{
     ApplicationData, CardDefinition, CardPoolFile, DecksFile, PackDefinition, StackRole, Workspace,
 };
-use crate::services::{AssetCacheStatus, AssetCardStatus, FileTarget, SaveFileOutcome};
+use crate::services::{
+    AssetCacheStatus, AssetCardStatus, ExportFormat, FileTarget, SaveFileOutcome,
+};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -95,9 +97,10 @@ pub(crate) async fn load_application() -> Result<ApplicationData> {
 pub(crate) async fn prepare_save_target(
     base_filename: String,
     uniquify: bool,
+    format: ExportFormat,
 ) -> Result<FileTarget> {
     let directory = default_export_directory()?;
-    let filename = available_filename(&directory, &base_filename, uniquify)?;
+    let filename = available_filename(&directory, &base_filename, uniquify, format)?;
     Ok(FileTarget {
         directory: directory.display().to_string(),
         filename,
@@ -108,6 +111,7 @@ pub(crate) async fn pick_directory(
     current_directory: String,
     base_filename: String,
     uniquify: bool,
+    format: ExportFormat,
 ) -> Result<Option<FileTarget>> {
     let starting_directory = if current_directory.is_empty() {
         default_export_directory()?
@@ -117,7 +121,7 @@ pub(crate) async fn pick_directory(
     let Some(directory) = native_pick_folder(&starting_directory).await? else {
         return Ok(None);
     };
-    let filename = available_filename(&directory, &base_filename, uniquify)?;
+    let filename = available_filename(&directory, &base_filename, uniquify, format)?;
     Ok(Some(FileTarget {
         directory: directory.display().to_string(),
         filename,
@@ -153,6 +157,18 @@ pub(crate) async fn save_decks_file(
         return Err("Invalid Cardfilter decks document".to_string());
     }
     save_json_file(target, &file, overwrite)
+}
+
+pub(crate) async fn save_text_export(
+    target: FileTarget,
+    contents: String,
+    format: ExportFormat,
+    overwrite: bool,
+) -> Result<SaveFileOutcome> {
+    if format == ExportFormat::Json {
+        return Err("JSON documents must use the structured save operation".to_string());
+    }
+    save_bytes_file(target, contents.as_bytes(), format, overwrite)
 }
 
 pub(crate) async fn pick_and_load_card_pool() -> Result<Option<CardPoolFile>> {
@@ -427,7 +443,7 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
         .map_err(|error| format!("Could not finish writing file: {error}"))
 }
 
-fn normalize_json_filename(filename: &str) -> Result<String> {
+fn normalize_export_filename(filename: &str, format: ExportFormat) -> Result<String> {
     let trimmed = filename.trim();
     if trimmed.is_empty() {
         return Err("Filename cannot be empty".to_string());
@@ -439,24 +455,26 @@ fn normalize_json_filename(filename: &str) -> Result<String> {
     {
         return Err("Filename must not contain directory separators".to_string());
     }
-    if trimmed.to_lowercase().ends_with(".json") {
-        Ok(trimmed.to_string())
-    } else {
-        Ok(format!("{trimmed}.json"))
-    }
+    Ok(format.apply_extension(trimmed))
 }
 
-fn available_filename(directory: &Path, base_filename: &str, uniquify: bool) -> Result<String> {
+fn available_filename(
+    directory: &Path,
+    base_filename: &str,
+    uniquify: bool,
+    format: ExportFormat,
+) -> Result<String> {
     if !directory.is_dir() {
         return Err("The selected export folder does not exist".to_string());
     }
-    let base = normalize_json_filename(base_filename)?;
+    let base = normalize_export_filename(base_filename, format)?;
     if !uniquify || !directory.join(&base).exists() {
         return Ok(base);
     }
-    let stem = base.strip_suffix(".json").unwrap_or(&base);
+    let suffix = format!(".{}", format.extension());
+    let stem = base.strip_suffix(&suffix).unwrap_or(&base);
     for number in 1..=9999 {
-        let candidate = format!("{stem}_{number}.json");
+        let candidate = format!("{stem}_{number}{suffix}");
         if !directory.join(&candidate).exists() {
             return Ok(candidate);
         }
@@ -469,20 +487,29 @@ fn save_json_file<T: Serialize>(
     value: &T,
     overwrite: bool,
 ) -> Result<SaveFileOutcome> {
+    let json = serde_json::to_vec_pretty(value)
+        .map_err(|error| format!("Could not serialize JSON: {error}"))?;
+    save_bytes_file(target, &json, ExportFormat::Json, overwrite)
+}
+
+fn save_bytes_file(
+    target: FileTarget,
+    bytes: &[u8],
+    format: ExportFormat,
+    overwrite: bool,
+) -> Result<SaveFileOutcome> {
     let directory = PathBuf::from(target.directory);
     if !directory.is_dir() {
         return Err("The selected destination folder does not exist".to_string());
     }
-    let filename = normalize_json_filename(&target.filename)?;
+    let filename = normalize_export_filename(&target.filename, format)?;
     let destination = directory.join(filename);
     if destination.exists() && !overwrite {
         return Ok(SaveFileOutcome::AlreadyExists {
             path: destination.display().to_string(),
         });
     }
-    let json = serde_json::to_vec_pretty(value)
-        .map_err(|error| format!("Could not serialize JSON: {error}"))?;
-    write_atomically(&destination, &json)?;
+    write_atomically(&destination, bytes)?;
     Ok(SaveFileOutcome::Saved {
         path: destination.display().to_string(),
     })

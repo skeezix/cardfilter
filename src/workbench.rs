@@ -589,6 +589,7 @@ pub(crate) fn Workbench(initial_data: ApplicationData) -> Element {
                 kind,
                 base_filename: if kind == SaveKind::CardPool { pool_filename.clone() } else { decks_filename.clone() },
                 workspace: workspace(),
+                catalog: catalog.clone(),
                 on_saved: move |path| {
                     status.set(format!("Saved to {path}"));
                     save_kind.set(None);
