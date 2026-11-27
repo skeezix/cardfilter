@@ -218,6 +218,13 @@ The manager treats catalog records without an `imagesrc` value as “No image
 source”; they are not included in the downloadable-missing count. Reload the
 workbench after cache changes so the gallery recalculates its artwork flags.
 
+Gallery views include a scale control for choosing the card-face width. The
+preference is shared with the pull-card gallery and persists in
+`config/uiprefs.json`. In desktop mode `config/` sits beside the per-user
+`cache/` and `exports/` directories. In local web mode it is
+`data/config/uiprefs.json` in the project checkout. Cache-purge operations do
+not remove UI preferences.
+
 Web mode uses `assets/data/cards_all.json` and `assets/card_art/` in the source
 checkout. Desktop mode writes under the operating system's per-user application
 data location (for example

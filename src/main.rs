@@ -12,7 +12,7 @@ mod workbench;
 mod workbench_ops;
 
 use crate::asset_manager::AssetCacheManager;
-use crate::services::load_application;
+use crate::services::{load_application, load_ui_preferences, UiPreferences};
 use crate::workbench::Workbench;
 use dioxus::prelude::*;
 
@@ -87,16 +87,22 @@ fn AppShell() -> Element {
 #[component]
 fn Home() -> Element {
     let mut application = use_resource(load_application);
-    match application() {
-        Some(Ok(data)) => rsx! { Workbench { initial_data: data } },
-        Some(Err(error)) => rsx! {
+    let mut preferences = use_resource(load_ui_preferences);
+    match (application(), preferences()) {
+        (Some(Ok(data)), Some(Ok(preferences))) => {
+            rsx! { Workbench { initial_data: data, initial_preferences: preferences } }
+        }
+        (Some(Ok(data)), Some(Err(_))) => {
+            rsx! { Workbench { initial_data: data, initial_preferences: UiPreferences::default() } }
+        }
+        (Some(Err(error)), _) => rsx! {
             main { class: "state_page",
                 h1 { "The workbench could not be loaded" }
                 p { "{error}" }
-                button { onclick: move |_| application.restart(), "Try again" }
+                button { onclick: move |_| { application.restart(); preferences.restart(); }, "Try again" }
             }
         },
-        None => rsx! {
+        _ => rsx! {
             main { class: "state_page loading",
                 div { class: "loading_ring" }
                 h1 { "Laying out the cards…" }

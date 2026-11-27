@@ -2,7 +2,7 @@ use crate::domain::{
     ApplicationData, CardDefinition, CardStack, FilterSpec, StackRole, TransferMode, Workspace,
 };
 use crate::persistence_ui::{SaveFileModal, SaveKind};
-use crate::services::{pick_and_load_card_pool, pick_and_load_decks};
+use crate::services::{pick_and_load_card_pool, pick_and_load_decks, UiPreferences};
 use crate::transfer_ui::*;
 use crate::ui::*;
 use crate::workbench_ops::*;
@@ -43,13 +43,17 @@ impl ViewMode {
 }
 
 #[component]
-pub(crate) fn Workbench(initial_data: ApplicationData) -> Element {
+pub(crate) fn Workbench(
+    initial_data: ApplicationData,
+    initial_preferences: UiPreferences,
+) -> Element {
     let catalog = std::rc::Rc::new(initial_data.catalog);
     let packs = initial_data.packs;
     let initial_workspace = initial_data.workspace;
     let mut workspace = use_signal(|| initial_workspace);
     let mut filter = use_signal(FilterSpec::default);
     let mut view_mode = use_signal(|| ViewMode::Gallery);
+    let gallery_card_width = use_signal(|| initial_preferences.gallery_card_width);
     let mut undo_stack = use_signal(Vec::<Workspace>::new);
     let mut redo_stack = use_signal(Vec::<Workspace>::new);
     let mut status = use_signal(|| "Ready".to_string());
@@ -392,13 +396,18 @@ pub(crate) fn Workbench(initial_data: ApplicationData) -> Element {
 
                         section { class: "card_browser", aria_label: "Cards in selected stack",
                             div { class: "view_toolbar",
-                                div { class: "segmented", aria_label: "Card view mode",
-                                    for mode in [ViewMode::Gallery, ViewMode::List, ViewMode::Focus] {
-                                        button {
-                                            class: if view_mode() == mode { "active" } else { "" },
-                                            onclick: move |_| view_mode.set(mode),
-                                            "{mode.label()}"
+                                div { class: "view_mode_and_scale",
+                                    div { class: "segmented", aria_label: "Card view mode",
+                                        for mode in [ViewMode::Gallery, ViewMode::List, ViewMode::Focus] {
+                                            button {
+                                                class: if view_mode() == mode { "active" } else { "" },
+                                                onclick: move |_| view_mode.set(mode),
+                                                "{mode.label()}"
+                                            }
                                         }
+                                    }
+                                    if view_mode() == ViewMode::Gallery {
+                                        GalleryScaleControl { gallery_card_width }
                                     }
                                 }
                                 div { class: "view_toolbar_actions",
@@ -442,6 +451,7 @@ pub(crate) fn Workbench(initial_data: ApplicationData) -> Element {
                                             cards: visible_cards.clone(),
                                             stack: stack.clone(),
                                             unavailable: unavailable.clone(),
+                                            gallery_card_width: gallery_card_width(),
                                             on_focus: move |card_id| {
                                                 selected_card_id.set(card_id);
                                                 view_mode.set(ViewMode::Focus);
@@ -566,6 +576,7 @@ pub(crate) fn Workbench(initial_data: ApplicationData) -> Element {
                 source_total: pull_source_total,
                 selection: pull_selection,
                 can_move: pull_can_move,
+                gallery_card_width,
                 on_copy: move |_| {
                     execute_pull(
                         &catalog_for_pull_copy, &mut workspace, &mut undo_stack, &mut redo_stack, &mut status,

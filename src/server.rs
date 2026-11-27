@@ -3,7 +3,7 @@ use crate::domain::{ApplicationData, CardPoolFile, DecksFile};
 use crate::domain::{CardDefinition, PackDefinition, Workspace};
 #[cfg(feature = "server")]
 use crate::services::AssetCardStatus;
-use crate::services::{AssetCacheStatus, ExportFormat, FileTarget, SaveFileOutcome};
+use crate::services::{AssetCacheStatus, ExportFormat, FileTarget, SaveFileOutcome, UiPreferences};
 use dioxus::prelude::*;
 #[cfg(feature = "server")]
 use serde::{Deserialize, Serialize};
@@ -258,6 +258,32 @@ pub async fn asset_cache_status() -> Result<AssetCacheStatus, ServerFnError> {
     })
 }
 
+#[get("/api/preferences/ui")]
+pub async fn load_ui_preferences() -> Result<UiPreferences, ServerFnError> {
+    let path = ui_preferences_path();
+    if !path.is_file() {
+        let preferences = UiPreferences::default();
+        write_ui_preferences(&path, preferences)?;
+        return Ok(preferences);
+    }
+    let bytes = std::fs::read(&path).map_err(|error| {
+        ServerFnError::new(format!("Could not read {}: {error}", path.display()))
+    })?;
+    let preferences: UiPreferences = serde_json::from_slice(&bytes).map_err(|error| {
+        ServerFnError::new(format!("Could not parse {}: {error}", path.display()))
+    })?;
+    let normalized = preferences.normalized();
+    if normalized != preferences {
+        write_ui_preferences(&path, normalized)?;
+    }
+    Ok(normalized)
+}
+
+#[post("/api/preferences/ui")]
+pub async fn save_ui_preferences(preferences: UiPreferences) -> Result<(), ServerFnError> {
+    write_ui_preferences(&ui_preferences_path(), preferences.normalized())
+}
+
 #[post("/api/assets/database/fetch")]
 pub async fn fetch_card_database() -> Result<String, ServerFnError> {
     let response = reqwest::get("https://ringsdb.com/api/public/cards")
@@ -340,6 +366,25 @@ fn art_path(card_id: &str) -> std::path::PathBuf {
     cache_root()
         .join("card_art")
         .join(format!("image_code_{card_id}.png"))
+}
+
+#[cfg(feature = "server")]
+fn ui_preferences_path() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("data")
+        .join("config")
+        .join("uiprefs.json")
+}
+
+#[cfg(feature = "server")]
+fn write_ui_preferences(
+    path: &std::path::Path,
+    preferences: UiPreferences,
+) -> Result<(), ServerFnError> {
+    let bytes = serde_json::to_vec_pretty(&preferences).map_err(|error| {
+        ServerFnError::new(format!("Could not serialize UI preferences: {error}"))
+    })?;
+    write_atomically(path, &bytes)
 }
 
 #[cfg(feature = "server")]

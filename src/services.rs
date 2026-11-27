@@ -28,6 +28,36 @@ pub(crate) struct AssetCacheStatus {
     pub no_source_count: usize,
 }
 
+pub(crate) const MIN_GALLERY_CARD_WIDTH: u16 = 110;
+pub(crate) const MAX_GALLERY_CARD_WIDTH: u16 = 280;
+pub(crate) const DEFAULT_GALLERY_CARD_WIDTH: u16 = 150;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct UiPreferences {
+    pub version: u8,
+    pub gallery_card_width: u16,
+}
+
+impl Default for UiPreferences {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            gallery_card_width: DEFAULT_GALLERY_CARD_WIDTH,
+        }
+    }
+}
+
+impl UiPreferences {
+    pub(crate) fn normalized(mut self) -> Self {
+        self.version = 1;
+        self.gallery_card_width = self
+            .gallery_card_width
+            .clamp(MIN_GALLERY_CARD_WIDTH, MAX_GALLERY_CARD_WIDTH);
+        self
+    }
+}
+
 #[cfg(feature = "desktop")]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ArtworkFetchStatus {
@@ -83,14 +113,30 @@ pub(crate) type ServiceResult<T> = Result<T, String>;
 #[cfg(feature = "desktop")]
 pub(crate) use crate::desktop_backend::{
     artwork_fetch_status, asset_cache_status, cancel_artwork_fetch, delete_card_art,
-    fetch_card_database, load_application, open_asset_cache_directory, pick_and_load_card_pool,
-    pick_and_load_decks, pick_directory, prepare_save_target, purge_asset_cache,
-    save_card_pool_file, save_decks_file, save_text_export, start_artwork_fetch,
+    fetch_card_database, load_application, load_ui_preferences, open_asset_cache_directory,
+    pick_and_load_card_pool, pick_and_load_decks, pick_directory, prepare_save_target,
+    purge_asset_cache, save_card_pool_file, save_decks_file, save_text_export, save_ui_preferences,
+    start_artwork_fetch,
 };
 
 #[cfg(not(feature = "desktop"))]
 pub(crate) async fn load_application() -> ServiceResult<ApplicationData> {
     server::load_application()
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn load_ui_preferences() -> ServiceResult<UiPreferences> {
+    server::load_ui_preferences()
+        .await
+        .map(UiPreferences::normalized)
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "desktop"))]
+pub(crate) async fn save_ui_preferences(preferences: UiPreferences) -> ServiceResult<()> {
+    server::save_ui_preferences(preferences.normalized())
         .await
         .map_err(|error| error.to_string())
 }
@@ -243,3 +289,29 @@ pub(crate) fn use_runtime_asset_handler() {
 
 #[cfg(not(feature = "desktop"))]
 pub(crate) fn use_runtime_asset_handler() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gallery_width_preferences_are_clamped_to_a_usable_range() {
+        let too_small = UiPreferences {
+            gallery_card_width: 1,
+            ..UiPreferences::default()
+        };
+        let too_large = UiPreferences {
+            gallery_card_width: u16::MAX,
+            ..UiPreferences::default()
+        };
+
+        assert_eq!(
+            too_small.normalized().gallery_card_width,
+            MIN_GALLERY_CARD_WIDTH
+        );
+        assert_eq!(
+            too_large.normalized().gallery_card_width,
+            MAX_GALLERY_CARD_WIDTH
+        );
+    }
+}

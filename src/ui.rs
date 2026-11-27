@@ -1,4 +1,7 @@
 use crate::domain::{CardDefinition, FilterSpec, PackDefinition};
+use crate::services::{
+    save_ui_preferences, UiPreferences, MAX_GALLERY_CARD_WIDTH, MIN_GALLERY_CARD_WIDTH,
+};
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
 
@@ -226,12 +229,13 @@ pub(crate) fn CardGallery(
     cards: Vec<CardDefinition>,
     stack: crate::domain::CardStack,
     unavailable: BTreeSet<String>,
+    gallery_card_width: u16,
     on_focus: EventHandler<String>,
     on_add: EventHandler<String>,
     on_remove: EventHandler<String>,
 ) -> Element {
     rsx! {
-        div { class: "card_grid",
+        div { class: "card_grid", style: "--gallery-card-width: {gallery_card_width}px",
             for card in cards {
                 article { class: if unavailable.contains(&card.card_id) { "card_item unavailable" } else { "card_item" },
                     button { class: "card_art_button", onclick: {
@@ -260,6 +264,43 @@ pub(crate) fn CardGallery(
                     CardHoverSummary { card: card.clone() }
                 }
             }
+        }
+    }
+}
+
+#[component]
+pub(crate) fn GalleryScaleControl(mut gallery_card_width: Signal<u16>) -> Element {
+    rsx! {
+        label {
+            class: "gallery_scale_control",
+            title: "Scale gallery card faces",
+            span { class: "gallery_scale_icon", aria_hidden: "true", "⤢" }
+            input {
+                r#type: "range",
+                min: MIN_GALLERY_CARD_WIDTH,
+                max: MAX_GALLERY_CARD_WIDTH,
+                step: 10,
+                value: gallery_card_width,
+                aria_label: "Gallery card width",
+                oninput: move |event| {
+                    if let Ok(width) = event.value().parse::<u16>() {
+                        gallery_card_width.set(width.clamp(MIN_GALLERY_CARD_WIDTH, MAX_GALLERY_CARD_WIDTH));
+                    }
+                },
+                onchange: move |event| {
+                    if let Ok(width) = event.value().parse::<u16>() {
+                        let width = width.clamp(MIN_GALLERY_CARD_WIDTH, MAX_GALLERY_CARD_WIDTH);
+                        gallery_card_width.set(width);
+                        spawn(async move {
+                            let _ = save_ui_preferences(UiPreferences {
+                                gallery_card_width: width,
+                                ..UiPreferences::default()
+                            }).await;
+                        });
+                    }
+                },
+            }
+            output { "{gallery_card_width()} px" }
         }
     }
 }

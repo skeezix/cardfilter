@@ -8,7 +8,7 @@ use crate::domain::{
 };
 use crate::services::{
     ArtworkFetchStatus, AssetCacheStatus, AssetCardStatus, ExportFormat, FileTarget,
-    SaveFileOutcome,
+    SaveFileOutcome, UiPreferences,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -111,6 +111,25 @@ pub(crate) async fn load_application() -> Result<ApplicationData> {
         packs,
         workspace,
     })
+}
+
+pub(crate) async fn load_ui_preferences() -> Result<UiPreferences> {
+    let path = ui_preferences_path()?;
+    if !path.is_file() {
+        let preferences = UiPreferences::default();
+        write_json_atomically(&path, &preferences)?;
+        return Ok(preferences);
+    }
+    let preferences: UiPreferences = read_json_file(&path)?;
+    let normalized = preferences.normalized();
+    if normalized != preferences {
+        write_json_atomically(&path, &normalized)?;
+    }
+    Ok(normalized)
+}
+
+pub(crate) async fn save_ui_preferences(preferences: UiPreferences) -> Result<()> {
+    write_json_atomically(&ui_preferences_path()?, &preferences.normalized())
 }
 
 pub(crate) async fn prepare_save_target(
@@ -478,6 +497,10 @@ fn cache_root() -> Result<PathBuf> {
     Ok(data_root()?.join("cache"))
 }
 
+fn ui_preferences_path() -> Result<PathBuf> {
+    Ok(data_root()?.join("config").join("uiprefs.json"))
+}
+
 fn card_database_path() -> Result<PathBuf> {
     Ok(cache_root()?.join("cards_all.json"))
 }
@@ -542,6 +565,12 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
     }
     std::fs::rename(&temporary, path)
         .map_err(|error| format!("Could not finish writing file: {error}"))
+}
+
+fn write_json_atomically(path: &Path, value: &impl Serialize) -> Result<()> {
+    let bytes = serde_json::to_vec_pretty(value)
+        .map_err(|error| format!("Could not serialize {}: {error}", path.display()))?;
+    write_atomically(path, &bytes)
 }
 
 fn normalize_export_filename(filename: &str, format: ExportFormat) -> Result<String> {

@@ -1,5 +1,5 @@
 use crate::domain::{CardDefinition, CardStack, FilterSpec, PackDefinition, StackRole};
-use crate::ui::{card_art_src, CardHoverSummary, EmptyStack, FilterPanel};
+use crate::ui::{card_art_src, CardHoverSummary, EmptyStack, FilterPanel, GalleryScaleControl};
 use crate::workbench::TransferItem;
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
@@ -118,6 +118,7 @@ pub(crate) fn PullModal(
     source_total: usize,
     mut selection: Signal<BTreeSet<String>>,
     can_move: bool,
+    gallery_card_width: Signal<u16>,
     on_copy: EventHandler<MouseEvent>,
     on_move: EventHandler<MouseEvent>,
     on_cancel: EventHandler<MouseEvent>,
@@ -150,6 +151,9 @@ pub(crate) fn PullModal(
                         button { class: if gallery() { "active" } else { "" }, onclick: move |_| gallery.set(true), "Gallery" }
                         button { class: if !gallery() { "active" } else { "" }, onclick: move |_| gallery.set(false), "List" }
                     }
+                    if gallery() {
+                        GalleryScaleControl { gallery_card_width }
+                    }
                     button {
                         class: "text_button inline",
                         disabled: cards.is_empty(),
@@ -167,7 +171,7 @@ pub(crate) fn PullModal(
                         if cards.is_empty() {
                             EmptyStack { has_filter: true }
                         } else if gallery() {
-                            div { class: "picker_grid",
+                            div { class: "picker_grid", style: "--gallery-card-width: {gallery_card_width()}px",
                                 for card in cards.clone() {
                                     label { class: if selection.read().contains(&card.card_id) { "picker_card selected" } else { "picker_card" },
                                         input {
