@@ -58,12 +58,12 @@ fn launch_desktop() {
     let mut window = dioxus::desktop::WindowBuilder::new()
         .with_title("Cardfilter — LOTR LCG workbench")
         .with_maximized(false)
-        .with_inner_size(dpi::PhysicalSize::new(1280, 800));
+        .with_inner_size(dpi::LogicalSize::new(1280, 800));
     if let Some((width, height)) = restored_size {
-        window = window.with_inner_size(dpi::PhysicalSize::new(width, height));
+        window = window.with_inner_size(dpi::LogicalSize::new(width, height));
     }
     if let Some((x, y)) = preferences.window_x.zip(preferences.window_y) {
-        window = window.with_position(dpi::PhysicalPosition::new(x, y));
+        window = window.with_position(dpi::LogicalPosition::new(x, y));
     }
     let native_window = Rc::new(RefCell::new(
         None::<Arc<dioxus::desktop::tao::window::Window>>,
@@ -78,36 +78,53 @@ fn launch_desktop() {
                     .current_monitor()
                     .or_else(|| window.primary_monitor())
                 {
-                    let monitor_size = monitor.size();
+                    let scale_factor = window.scale_factor();
+                    let monitor_size = monitor.size().to_logical::<u32>(scale_factor);
                     let width = (monitor_size.width * 85 / 100).max(800);
                     let height = (monitor_size.height * 85 / 100).max(600);
-                    window.set_inner_size(dpi::PhysicalSize::new(width, height));
+                    window.set_inner_size(dpi::LogicalSize::new(width, height));
 
-                    let monitor_position = monitor.position();
+                    let monitor_position = monitor.position().to_logical::<i32>(scale_factor);
                     let x = monitor_position.x + (monitor_size.width - width) as i32 / 2;
                     let y = monitor_position.y + (monitor_size.height - height) as i32 / 2;
-                    window.set_outer_position(dpi::PhysicalPosition::new(x, y));
+                    window.set_outer_position(dpi::LogicalPosition::new(x, y));
                 }
             }
             *native_window.borrow_mut() = Some(window);
         })
         .with_custom_event_handler(move |desktop_event, _| {
-            if let event::Event::WindowEvent {
-                event: event::WindowEvent::CloseRequested,
-                ..
-            } = desktop_event
-            {
+            let is_window_close = matches!(
+                desktop_event,
+                event::Event::WindowEvent {
+                    event: event::WindowEvent::CloseRequested,
+                    ..
+                }
+            );
+            let is_application_quit = matches!(desktop_event, event::Event::LoopDestroyed);
+            if is_window_close || is_application_quit {
                 let window = window_for_events.borrow();
                 if let Some(window) = window.as_ref() {
-                    let inner_size = window.inner_size();
+                    let scale_factor = window.scale_factor();
+                    let (width, height) = if cfg!(target_os = "macos") {
+                        // Tao's inner_size report is incorrect on macOS. This is
+                        // the same workaround used internally by Dioxus Desktop:
+                        // measure the outer frame and remove the title bar.
+                        let outer_size = window.outer_size().to_logical::<u32>(scale_factor);
+                        let title_bar_height = if window.is_decorated() { 28 } else { 0 };
+                        (
+                            outer_size.width,
+                            outer_size.height.saturating_sub(title_bar_height),
+                        )
+                    } else {
+                        let inner_size = window.inner_size().to_logical::<u32>(scale_factor);
+                        (inner_size.width, inner_size.height)
+                    };
                     let position = window
                         .outer_position()
                         .ok()
+                        .map(|position| position.to_logical::<i32>(scale_factor))
                         .map(|position| (position.x, position.y));
-                    let _ = desktop_backend::save_window_geometry(
-                        position,
-                        Some((inner_size.width, inner_size.height)),
-                    );
+                    let _ = desktop_backend::save_window_geometry(position, Some((width, height)));
                 }
             }
         });
