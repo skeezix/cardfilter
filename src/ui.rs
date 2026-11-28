@@ -269,7 +269,8 @@ pub(crate) fn CardGallery(
 }
 
 #[component]
-pub(crate) fn GalleryScaleControl(mut gallery_card_width: Signal<u16>) -> Element {
+pub(crate) fn GalleryScaleControl(mut preferences: Signal<UiPreferences>) -> Element {
+    let gallery_card_width = preferences().gallery_card_width;
     rsx! {
         label {
             class: "gallery_scale_control",
@@ -284,23 +285,62 @@ pub(crate) fn GalleryScaleControl(mut gallery_card_width: Signal<u16>) -> Elemen
                 aria_label: "Gallery card width",
                 oninput: move |event| {
                     if let Ok(width) = event.value().parse::<u16>() {
-                        gallery_card_width.set(width.clamp(MIN_GALLERY_CARD_WIDTH, MAX_GALLERY_CARD_WIDTH));
+                        preferences.write().gallery_card_width = width.clamp(MIN_GALLERY_CARD_WIDTH, MAX_GALLERY_CARD_WIDTH);
                     }
                 },
                 onchange: move |event| {
                     if let Ok(width) = event.value().parse::<u16>() {
                         let width = width.clamp(MIN_GALLERY_CARD_WIDTH, MAX_GALLERY_CARD_WIDTH);
-                        gallery_card_width.set(width);
+                        preferences.write().gallery_card_width = width;
+                        let snapshot = preferences();
                         spawn(async move {
-                            let _ = save_ui_preferences(UiPreferences {
-                                gallery_card_width: width,
-                                ..UiPreferences::default()
-                            }).await;
+                            let _ = save_ui_preferences(snapshot).await;
                         });
                     }
                 },
             }
-            output { "{gallery_card_width()} px" }
+            output { "{gallery_card_width} px" }
+        }
+    }
+}
+
+#[component]
+pub(crate) fn StackNavigator(
+    stacks: Vec<crate::domain::CardStack>,
+    selected_stack_id: String,
+    collapsed: bool,
+    on_select: EventHandler<String>,
+    on_toggle: EventHandler<MouseEvent>,
+) -> Element {
+    rsx! {
+        aside {
+            class: if collapsed { "stack_navigator collapsed" } else { "stack_navigator" },
+            aria_label: "Stack navigator",
+            button {
+                class: "stack_navigator_toggle",
+                aria_label: if collapsed { "Open stack navigator" } else { "Collapse stack navigator" },
+                title: if collapsed { "Show stacks" } else { "Hide stacks" },
+                onclick: move |event| on_toggle.call(event),
+                if collapsed { "‹" } else { "›" }
+            }
+            if !collapsed {
+                div { class: "stack_navigator_body",
+                    strong { class: "stack_navigator_heading", "Stacks" }
+                    for stack in stacks {
+                        button {
+                            key: "{stack.stack_id}",
+                            class: if stack.stack_id == selected_stack_id { "stack_navigator_item selected" } else { "stack_navigator_item" },
+                            title: "View {stack.name}",
+                            onclick: move |_| on_select.call(stack.stack_id.clone()),
+                            span { class: "stack_navigator_marker {stack.role.css_class()}" }
+                            span {
+                                strong { "{stack.name}" }
+                                small { "{stack.total_cards()} cards" }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

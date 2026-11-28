@@ -42,11 +42,61 @@ fn main() {
         }
     }
     #[cfg(feature = "desktop")]
-    dioxus::LaunchBuilder::desktop()
-        .with_cfg(dioxus::desktop::Config::new().with_menu(None))
-        .launch(App);
+    launch_desktop();
     #[cfg(not(feature = "desktop"))]
     dioxus::launch(App);
+}
+
+#[cfg(feature = "desktop")]
+fn launch_desktop() {
+    use dioxus::desktop::tao::{dpi, event};
+    use std::{cell::RefCell, rc::Rc};
+
+    let preferences = desktop_backend::load_ui_preferences_now().unwrap_or_default();
+    let restored_size = preferences.window_width.zip(preferences.window_height);
+    let mut window = dioxus::desktop::WindowBuilder::new()
+        .with_title("Cardfilter — LOTR LCG workbench")
+        .with_maximized(preferences.window_maximized || restored_size.is_none());
+    if let Some((width, height)) = restored_size {
+        window = window.with_inner_size(dpi::PhysicalSize::new(width, height));
+    }
+    if let Some((x, y)) = preferences.window_x.zip(preferences.window_y) {
+        window = window.with_position(dpi::PhysicalPosition::new(x, y));
+    }
+
+    let mut position = preferences.window_x.zip(preferences.window_y);
+    let mut size = restored_size;
+    let native_window = Rc::new(RefCell::new(
+        None::<std::sync::Arc<dioxus::desktop::tao::window::Window>>,
+    ));
+    let window_for_events = native_window.clone();
+    let config = dioxus::desktop::Config::new()
+        .with_menu(None)
+        .with_window(window)
+        .with_on_window(move |window, _| {
+            *native_window.borrow_mut() = Some(window);
+        })
+        .with_custom_event_handler(move |desktop_event, _| {
+            if let event::Event::WindowEvent { event, .. } = desktop_event {
+                match event {
+                    event::WindowEvent::Moved(next) => position = Some((next.x, next.y)),
+                    event::WindowEvent::Resized(next) => {
+                        size = Some((next.width, next.height));
+                    }
+                    event::WindowEvent::CloseRequested => {
+                        let maximized = window_for_events
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|window| window.is_maximized());
+                        let _ = desktop_backend::save_window_geometry(position, size, maximized);
+                    }
+                    _ => {}
+                }
+            }
+        });
+    dioxus::LaunchBuilder::desktop()
+        .with_cfg(config)
+        .launch(App);
 }
 
 #[component]
@@ -71,10 +121,6 @@ fn AppShell() -> Element {
                     strong { "Cardfilter" }
                     small { "LOTR LCG workbench" }
                 }
-            }
-            nav { aria_label: "Primary navigation",
-                a { class: "nav_link active", href: "#workspace", "Workspace" }
-                a { class: "nav_link", href: "#browser", "Cards" }
             }
             div { class: "header_meta",
                 span { class: "local_badge", "Local development" }

@@ -79,7 +79,7 @@ This opens a native Dioxus window. No browser or local server is involved. The
 equivalent explicit command is:
 
 ```bash
-dx serve --desktop --no-default-features --features desktop --fullstack false
+dx serve --open false --desktop --no-default-features --features desktop --fullstack false
 ```
 
 `run_desktop` is a debug/hot-reload development build. Packaged AppImage and
@@ -257,7 +257,11 @@ workbench after cache changes so the gallery recalculates its artwork flags.
 
 Gallery views include a scale control for choosing the card-face width. The
 preference is shared with the pull-card gallery and persists in
-`config/uiprefs.json`. In desktop mode `config/` sits beside the per-user
+`config/uiprefs.json`. The fixed right-edge stack navigator remains available
+while the card browser is scrolled and its collapsed state is persisted there
+as well. In desktop mode, the same file records the last window size, maximized
+state, and, where the window system exposes it, position. The first desktop
+launch opens as a maximized, resizable window. `config/` sits beside the per-user
 `cache/` and `exports/` directories. In local web mode it is
 `data/config/uiprefs.json` in the project checkout. Cache-purge operations do
 not remove UI preferences.

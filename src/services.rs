@@ -37,23 +37,41 @@ pub(crate) const DEFAULT_GALLERY_CARD_WIDTH: u16 = 150;
 pub(crate) struct UiPreferences {
     pub version: u8,
     pub gallery_card_width: u16,
+    pub stack_navigator_collapsed: bool,
+    pub window_x: Option<i32>,
+    pub window_y: Option<i32>,
+    pub window_width: Option<u32>,
+    pub window_height: Option<u32>,
+    pub window_maximized: bool,
 }
 
 impl Default for UiPreferences {
     fn default() -> Self {
         Self {
-            version: 1,
+            version: 2,
             gallery_card_width: DEFAULT_GALLERY_CARD_WIDTH,
+            stack_navigator_collapsed: false,
+            window_x: None,
+            window_y: None,
+            window_width: None,
+            window_height: None,
+            window_maximized: false,
         }
     }
 }
 
 impl UiPreferences {
     pub(crate) fn normalized(mut self) -> Self {
-        self.version = 1;
+        self.version = 2;
         self.gallery_card_width = self
             .gallery_card_width
             .clamp(MIN_GALLERY_CARD_WIDTH, MAX_GALLERY_CARD_WIDTH);
+        if self.window_width.is_some_and(|width| width < 800)
+            || self.window_height.is_some_and(|height| height < 600)
+        {
+            self.window_width = None;
+            self.window_height = None;
+        }
         self
     }
 }

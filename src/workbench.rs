@@ -2,7 +2,9 @@ use crate::domain::{
     ApplicationData, CardDefinition, CardStack, FilterSpec, StackRole, TransferMode, Workspace,
 };
 use crate::persistence_ui::{SaveFileModal, SaveKind};
-use crate::services::{pick_and_load_card_pool, pick_and_load_decks, UiPreferences};
+use crate::services::{
+    pick_and_load_card_pool, pick_and_load_decks, save_ui_preferences, UiPreferences,
+};
 use crate::transfer_ui::*;
 use crate::ui::*;
 use crate::workbench_ops::*;
@@ -53,7 +55,7 @@ pub(crate) fn Workbench(
     let mut workspace = use_signal(|| initial_workspace);
     let mut filter = use_signal(FilterSpec::default);
     let mut view_mode = use_signal(|| ViewMode::Gallery);
-    let gallery_card_width = use_signal(|| initial_preferences.gallery_card_width);
+    let mut preferences = use_signal(|| initial_preferences);
     let mut undo_stack = use_signal(Vec::<Workspace>::new);
     let mut redo_stack = use_signal(Vec::<Workspace>::new);
     let mut status = use_signal(|| "Ready".to_string());
@@ -439,7 +441,7 @@ pub(crate) fn Workbench(
                                         }
                                     }
                                     if view_mode() == ViewMode::Gallery {
-                                        GalleryScaleControl { gallery_card_width }
+                                        GalleryScaleControl { preferences }
                                     }
                                 }
                                 div { class: "view_toolbar_actions",
@@ -483,7 +485,7 @@ pub(crate) fn Workbench(
                                             cards: visible_cards.clone(),
                                             stack: stack.clone(),
                                             unavailable: unavailable.clone(),
-                                            gallery_card_width: gallery_card_width(),
+                                            gallery_card_width: preferences().gallery_card_width,
                                             on_focus: move |card_id| {
                                                 selected_card_id.set(card_id);
                                                 view_mode.set(ViewMode::Focus);
@@ -569,6 +571,25 @@ pub(crate) fn Workbench(
                 span { "{status}" }
                 span { class: "status_hint", "Changes stay local until you save." }
             }
+
+            StackNavigator {
+                stacks: workspace_snapshot.stacks.clone(),
+                selected_stack_id: workspace_snapshot.selected_stack_id.clone(),
+                collapsed: preferences().stack_navigator_collapsed,
+                on_select: move |stack_id: String| {
+                    workspace.write().selected_stack_id = stack_id;
+                    selected_card_id.set(String::new());
+                    filter.set(FilterSpec::default());
+                },
+                on_toggle: move |_| {
+                    let collapsed = !preferences().stack_navigator_collapsed;
+                    preferences.write().stack_navigator_collapsed = collapsed;
+                    let snapshot = preferences();
+                    spawn(async move {
+                        let _ = save_ui_preferences(snapshot).await;
+                    });
+                },
+            }
         }
 
         if show_push() {
@@ -608,7 +629,7 @@ pub(crate) fn Workbench(
                 source_total: pull_source_total,
                 selection: pull_selection,
                 can_move: pull_can_move,
-                gallery_card_width,
+                preferences,
                 on_copy: move |_| {
                     execute_pull(
                         &catalog_for_pull_copy, &mut workspace, &mut undo_stack, &mut redo_stack, &mut status,

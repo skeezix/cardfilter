@@ -114,6 +114,10 @@ pub(crate) async fn load_application() -> Result<ApplicationData> {
 }
 
 pub(crate) async fn load_ui_preferences() -> Result<UiPreferences> {
+    load_ui_preferences_now()
+}
+
+pub(crate) fn load_ui_preferences_now() -> Result<UiPreferences> {
     let path = ui_preferences_path()?;
     if !path.is_file() {
         let preferences = UiPreferences::default();
@@ -129,6 +133,24 @@ pub(crate) async fn load_ui_preferences() -> Result<UiPreferences> {
 }
 
 pub(crate) async fn save_ui_preferences(preferences: UiPreferences) -> Result<()> {
+    write_json_atomically(&ui_preferences_path()?, &preferences.normalized())
+}
+
+pub(crate) fn save_window_geometry(
+    position: Option<(i32, i32)>,
+    size: Option<(u32, u32)>,
+    maximized: bool,
+) -> Result<()> {
+    let mut preferences = load_ui_preferences_now().unwrap_or_default();
+    if let Some((x, y)) = position {
+        preferences.window_x = Some(x);
+        preferences.window_y = Some(y);
+    }
+    if let Some((width, height)) = size {
+        preferences.window_width = Some(width);
+        preferences.window_height = Some(height);
+    }
+    preferences.window_maximized = maximized;
     write_json_atomically(&ui_preferences_path()?, &preferences.normalized())
 }
 

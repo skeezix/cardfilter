@@ -13,7 +13,7 @@ run_web:
 	dx serve --fullstack true @client --web --no-default-features --features web @server --server --no-default-features --features server
 
 run_desktop:
-	dx serve --desktop --no-default-features --features desktop --fullstack false
+	dx serve --open false --desktop --no-default-features --features desktop --fullstack false
 
 produce_appimage:
 	@if [ "$$(uname -s)" != "Linux" ]; then \
