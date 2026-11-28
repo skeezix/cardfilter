@@ -1,11 +1,13 @@
+name: Cardfilter - Rust for Windows
+run-name: ${{ github.actor }} invoking build action
 
 on:
   push:
-    branches: [ "main" ]
+    # branches: [ "main" ] # gh ORs the conditions, not ANDs them
     tags:
       - release*
   pull_request:
-    branches: [ "main" ]
+    # branches: [ "main" ] # gh ORs the conditions, not ANDs them
     tags:
       - release*
 
