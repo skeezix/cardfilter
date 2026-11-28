@@ -42,7 +42,9 @@ pub(crate) struct UiPreferences {
     pub window_y: Option<i32>,
     pub window_width: Option<u32>,
     pub window_height: Option<u32>,
+    // Retained for migrating preferences written by the former maximized-window default.
     pub window_maximized: bool,
+    pub window_geometry_version: u8,
 }
 
 impl Default for UiPreferences {
@@ -56,6 +58,7 @@ impl Default for UiPreferences {
             window_width: None,
             window_height: None,
             window_maximized: false,
+            window_geometry_version: 0,
         }
     }
 }

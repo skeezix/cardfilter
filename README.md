@@ -259,10 +259,10 @@ Gallery views include a scale control for choosing the card-face width. The
 preference is shared with the pull-card gallery and persists in
 `config/uiprefs.json`. The fixed right-edge stack navigator remains available
 while the card browser is scrolled and its collapsed state is persisted there
-as well. In desktop mode, the same file records the last window size, maximized
-state, and, where the window system exposes it, position. The first desktop
-launch opens as a maximized, resizable window. `config/` sits beside the per-user
-`cache/` and `exports/` directories. In local web mode it is
+as well. In desktop mode, the same file records the last window size and, where
+the window system exposes it, position. The first desktop launch opens as a
+normal resizable window occupying 85% of the current monitor's width and height.
+`config/` sits beside the per-user `cache/` and `exports/` directories. In local web mode it is
 `data/config/uiprefs.json` in the project checkout. Cache-purge operations do
 not remove UI preferences.
 

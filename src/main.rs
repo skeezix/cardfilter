@@ -50,31 +50,58 @@ fn main() {
 #[cfg(feature = "desktop")]
 fn launch_desktop() {
     use dioxus::desktop::tao::{dpi, event};
-    use std::{cell::RefCell, rc::Rc};
 
     let preferences = desktop_backend::load_ui_preferences_now().unwrap_or_default();
     let restored_size = preferences.window_width.zip(preferences.window_height);
+    let use_default_geometry = restored_size.is_none()
+        || preferences.window_maximized
+        || preferences.window_geometry_version < 1;
     let mut window = dioxus::desktop::WindowBuilder::new()
         .with_title("Cardfilter — LOTR LCG workbench")
-        .with_maximized(preferences.window_maximized || restored_size.is_none());
-    if let Some((width, height)) = restored_size {
+        .with_maximized(false)
+        .with_inner_size(dpi::PhysicalSize::new(1280, 800));
+    if !use_default_geometry {
+        let (width, height) = restored_size.expect("restored size was checked above");
         window = window.with_inner_size(dpi::PhysicalSize::new(width, height));
     }
-    if let Some((x, y)) = preferences.window_x.zip(preferences.window_y) {
+    if !use_default_geometry {
+        let (x, y) = preferences
+            .window_x
+            .zip(preferences.window_y)
+            .unwrap_or((0, 0));
         window = window.with_position(dpi::PhysicalPosition::new(x, y));
     }
 
-    let mut position = preferences.window_x.zip(preferences.window_y);
-    let mut size = restored_size;
-    let native_window = Rc::new(RefCell::new(
-        None::<std::sync::Arc<dioxus::desktop::tao::window::Window>>,
-    ));
-    let window_for_events = native_window.clone();
+    let mut position = if use_default_geometry {
+        None
+    } else {
+        preferences.window_x.zip(preferences.window_y)
+    };
+    let mut size = if use_default_geometry {
+        None
+    } else {
+        restored_size
+    };
     let config = dioxus::desktop::Config::new()
         .with_menu(None)
         .with_window(window)
         .with_on_window(move |window, _| {
-            *native_window.borrow_mut() = Some(window);
+            if use_default_geometry {
+                if let Some(monitor) = window
+                    .current_monitor()
+                    .or_else(|| window.primary_monitor())
+                {
+                    let monitor_size = monitor.size();
+                    let width = (monitor_size.width * 85 / 100).max(800);
+                    let height = (monitor_size.height * 85 / 100).max(600);
+                    window.set_inner_size(dpi::PhysicalSize::new(width, height));
+
+                    let monitor_position = monitor.position();
+                    let x = monitor_position.x + (monitor_size.width - width) as i32 / 2;
+                    let y = monitor_position.y + (monitor_size.height - height) as i32 / 2;
+                    window.set_outer_position(dpi::PhysicalPosition::new(x, y));
+                }
+            }
         })
         .with_custom_event_handler(move |desktop_event, _| {
             if let event::Event::WindowEvent { event, .. } = desktop_event {
@@ -84,11 +111,7 @@ fn launch_desktop() {
                         size = Some((next.width, next.height));
                     }
                     event::WindowEvent::CloseRequested => {
-                        let maximized = window_for_events
-                            .borrow()
-                            .as_ref()
-                            .is_some_and(|window| window.is_maximized());
-                        let _ = desktop_backend::save_window_geometry(position, size, maximized);
+                        let _ = desktop_backend::save_window_geometry(position, size);
                     }
                     _ => {}
                 }
