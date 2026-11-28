@@ -58,6 +58,7 @@ Think of that what you will.
 ## Screenshots
 
 ![Top-ish of app](/screenshots/cardfilter_top_ish.png?raw=true "Top of application")
+![Stack view](/screenshots/cardfilter_scrolled_down_ish.png?raw=true "Scrolled to stack view")
 
 [More screenshots](/screenshots "More screenshots")
 
