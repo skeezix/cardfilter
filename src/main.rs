@@ -55,15 +55,32 @@ fn launch_desktop() {
     let preferences = desktop_backend::load_ui_preferences_now().unwrap_or_default();
     let restored_size = preferences.window_width.zip(preferences.window_height);
     let use_default_geometry = restored_size.is_none();
-    let mut window = dioxus::desktop::WindowBuilder::new()
+    let window_builder = dioxus::desktop::WindowBuilder::new()
         .with_title("Cardfilter — LOTR LCG workbench")
-        .with_maximized(false)
-        .with_inner_size(dpi::LogicalSize::new(1280, 800));
+        .with_maximized(false);
+    #[cfg(target_os = "macos")]
+    let mut window = window_builder.with_inner_size(dpi::LogicalSize::new(1280, 800));
+    #[cfg(not(target_os = "macos"))]
+    let mut window = window_builder.with_inner_size(dpi::PhysicalSize::new(1280, 800));
     if let Some((width, height)) = restored_size {
-        window = window.with_inner_size(dpi::LogicalSize::new(width, height));
+        #[cfg(target_os = "macos")]
+        {
+            window = window.with_inner_size(dpi::LogicalSize::new(width, height));
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            window = window.with_inner_size(dpi::PhysicalSize::new(width, height));
+        }
     }
     if let Some((x, y)) = preferences.window_x.zip(preferences.window_y) {
-        window = window.with_position(dpi::LogicalPosition::new(x, y));
+        #[cfg(target_os = "macos")]
+        {
+            window = window.with_position(dpi::LogicalPosition::new(x, y));
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            window = window.with_position(dpi::PhysicalPosition::new(x, y));
+        }
     }
     let native_window = Rc::new(RefCell::new(
         None::<Arc<dioxus::desktop::tao::window::Window>>,
@@ -78,53 +95,79 @@ fn launch_desktop() {
                     .current_monitor()
                     .or_else(|| window.primary_monitor())
                 {
-                    let scale_factor = window.scale_factor();
-                    let monitor_size = monitor.size().to_logical::<u32>(scale_factor);
+                    #[cfg(target_os = "macos")]
+                    let monitor_size = monitor.size().to_logical::<u32>(window.scale_factor());
+                    #[cfg(not(target_os = "macos"))]
+                    let monitor_size = monitor.size();
                     let width = (monitor_size.width * 85 / 100).max(800);
                     let height = (monitor_size.height * 85 / 100).max(600);
+                    #[cfg(target_os = "macos")]
                     window.set_inner_size(dpi::LogicalSize::new(width, height));
+                    #[cfg(not(target_os = "macos"))]
+                    window.set_inner_size(dpi::PhysicalSize::new(width, height));
 
-                    let monitor_position = monitor.position().to_logical::<i32>(scale_factor);
+                    #[cfg(target_os = "macos")]
+                    let monitor_position =
+                        monitor.position().to_logical::<i32>(window.scale_factor());
+                    #[cfg(not(target_os = "macos"))]
+                    let monitor_position = monitor.position();
                     let x = monitor_position.x + (monitor_size.width - width) as i32 / 2;
                     let y = monitor_position.y + (monitor_size.height - height) as i32 / 2;
+                    #[cfg(target_os = "macos")]
                     window.set_outer_position(dpi::LogicalPosition::new(x, y));
+                    #[cfg(not(target_os = "macos"))]
+                    window.set_outer_position(dpi::PhysicalPosition::new(x, y));
                 }
             }
             *native_window.borrow_mut() = Some(window);
         })
-        .with_custom_event_handler(move |desktop_event, _| {
-            let is_window_close = matches!(
-                desktop_event,
-                event::Event::WindowEvent {
-                    event: event::WindowEvent::CloseRequested,
-                    ..
-                }
-            );
-            let is_application_quit = matches!(desktop_event, event::Event::LoopDestroyed);
-            if is_window_close || is_application_quit {
-                let window = window_for_events.borrow();
-                if let Some(window) = window.as_ref() {
-                    let scale_factor = window.scale_factor();
-                    let (width, height) = if cfg!(target_os = "macos") {
-                        // Tao's inner_size report is incorrect on macOS. This is
-                        // the same workaround used internally by Dioxus Desktop:
-                        // measure the outer frame and remove the title bar.
-                        let outer_size = window.outer_size().to_logical::<u32>(scale_factor);
-                        let title_bar_height = if window.is_decorated() { 28 } else { 0 };
-                        (
-                            outer_size.width,
-                            outer_size.height.saturating_sub(title_bar_height),
-                        )
-                    } else {
-                        let inner_size = window.inner_size().to_logical::<u32>(scale_factor);
-                        (inner_size.width, inner_size.height)
-                    };
-                    let position = window
-                        .outer_position()
-                        .ok()
-                        .map(|position| position.to_logical::<i32>(scale_factor))
-                        .map(|position| (position.x, position.y));
-                    let _ = desktop_backend::save_window_geometry(position, Some((width, height)));
+        .with_custom_event_handler({
+            let mut geometry_saved = false;
+            move |desktop_event, _| {
+                let is_window_close = matches!(
+                    desktop_event,
+                    event::Event::WindowEvent {
+                        event: event::WindowEvent::CloseRequested,
+                        ..
+                    }
+                );
+                let is_application_quit = matches!(desktop_event, event::Event::LoopDestroyed);
+                if (is_window_close || is_application_quit) && !geometry_saved {
+                    let window = window_for_events.borrow();
+                    if let Some(window) = window.as_ref() {
+                        let (width, height) = if cfg!(target_os = "macos") {
+                            // Tao's inner_size report is incorrect on macOS. This is
+                            // the same workaround used internally by Dioxus Desktop:
+                            // measure the outer frame and remove the title bar.
+                            let outer_size =
+                                window.outer_size().to_logical::<u32>(window.scale_factor());
+                            let title_bar_height = if window.is_decorated() { 28 } else { 0 };
+                            (
+                                outer_size.width,
+                                outer_size.height.saturating_sub(title_bar_height),
+                            )
+                        } else {
+                            // Dioxus/Tao use physical client dimensions for Linux
+                            // and Windows persistence. Converting them here causes
+                            // the DPI scale to be applied again on every launch.
+                            let inner_size = window.inner_size();
+                            (inner_size.width, inner_size.height)
+                        };
+                        #[cfg(target_os = "macos")]
+                        let position = window
+                            .outer_position()
+                            .ok()
+                            .map(|position| position.to_logical::<i32>(window.scale_factor()))
+                            .map(|position| (position.x, position.y));
+                        #[cfg(not(target_os = "macos"))]
+                        let position = window
+                            .outer_position()
+                            .ok()
+                            .map(|position| (position.x, position.y));
+                        geometry_saved =
+                            desktop_backend::save_window_geometry(position, Some((width, height)))
+                                .is_ok();
+                    }
                 }
             }
         });

@@ -316,12 +316,14 @@ pub(crate) fn StackNavigator(
         aside {
             class: if collapsed { "stack_navigator collapsed" } else { "stack_navigator" },
             aria_label: "Stack navigator",
-            button {
-                class: "stack_navigator_toggle",
-                aria_label: if collapsed { "Open stack navigator" } else { "Collapse stack navigator" },
-                title: if collapsed { "Show stacks" } else { "Hide stacks" },
-                onclick: move |event| on_toggle.call(event),
-                if collapsed { "‹" } else { "›" }
+            div { class: "stack_navigator_header",
+                button {
+                    class: "stack_navigator_toggle",
+                    aria_label: if collapsed { "Open stack navigator" } else { "Collapse stack navigator" },
+                    title: if collapsed { "Show stacks" } else { "Hide stacks" },
+                    onclick: move |event| on_toggle.call(event),
+                    if collapsed { "‹" } else { "›" }
+                }
             }
             if !collapsed {
                 div { class: "stack_navigator_body",
