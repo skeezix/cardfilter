@@ -136,22 +136,6 @@ pub(crate) async fn save_ui_preferences(preferences: UiPreferences) -> Result<()
     write_json_atomically(&ui_preferences_path()?, &preferences.normalized())
 }
 
-pub(crate) fn save_window_geometry(
-    position: Option<(i32, i32)>,
-    size: Option<(u32, u32)>,
-) -> Result<()> {
-    let mut preferences = load_ui_preferences_now().unwrap_or_default();
-    if let Some((x, y)) = position {
-        preferences.window_x = Some(x);
-        preferences.window_y = Some(y);
-    }
-    if let Some((width, height)) = size {
-        preferences.window_width = Some(width);
-        preferences.window_height = Some(height);
-    }
-    write_json_atomically(&ui_preferences_path()?, &preferences.normalized())
-}
-
 pub(crate) async fn prepare_save_target(
     base_filename: String,
     uniquify: bool,

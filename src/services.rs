@@ -38,10 +38,6 @@ pub(crate) struct UiPreferences {
     pub version: u8,
     pub gallery_card_width: u16,
     pub stack_navigator_collapsed: bool,
-    pub window_x: Option<i32>,
-    pub window_y: Option<i32>,
-    pub window_width: Option<u32>,
-    pub window_height: Option<u32>,
 }
 
 impl Default for UiPreferences {
@@ -50,10 +46,6 @@ impl Default for UiPreferences {
             version: 2,
             gallery_card_width: DEFAULT_GALLERY_CARD_WIDTH,
             stack_navigator_collapsed: false,
-            window_x: None,
-            window_y: None,
-            window_width: None,
-            window_height: None,
         }
     }
 }
@@ -64,12 +56,6 @@ impl UiPreferences {
         self.gallery_card_width = self
             .gallery_card_width
             .clamp(MIN_GALLERY_CARD_WIDTH, MAX_GALLERY_CARD_WIDTH);
-        if self.window_width.is_some_and(|width| width < 320)
-            || self.window_height.is_some_and(|height| height < 240)
-        {
-            self.window_width = None;
-            self.window_height = None;
-        }
         self
     }
 }
@@ -329,18 +315,5 @@ mod tests {
             too_large.normalized().gallery_card_width,
             MAX_GALLERY_CARD_WIDTH
         );
-    }
-
-    #[test]
-    fn compact_desktop_window_geometry_is_preserved() {
-        let preferences = UiPreferences {
-            window_width: Some(640),
-            window_height: Some(480),
-            ..UiPreferences::default()
-        }
-        .normalized();
-
-        assert_eq!(preferences.window_width, Some(640));
-        assert_eq!(preferences.window_height, Some(480));
     }
 }
