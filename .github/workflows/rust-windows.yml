@@ -62,5 +62,4 @@ jobs:
           gh release create "$env:GITHUB_REF_NAME" $assets `
               --verify-tag `
               --generate-notes `
-              --title "Cardfilter $env:GITHUB_REF_NAME" `
-              --clobber
+              --title "Cardfilter $env:GITHUB_REF_NAME"
