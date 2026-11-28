@@ -44,7 +44,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: cardfilter-windows
-          path: dist/*
+          path: D:\a\cardfilter\cardfilter\target\dx\cardfilter\bundle\windows\msi\*
           if-no-files-found: error
 
       - name: Create GitHub Release
@@ -52,7 +52,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $assets = Get-ChildItem dist -File |
+          $assets = Get-ChildItem "D:\a\cardfilter\cardfilter\target\dx\cardfilter\bundle\windows\msi" -File |
               ForEach-Object { $_.FullName }
 
           if ($assets.Count -eq 0) {
