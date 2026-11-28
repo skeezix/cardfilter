@@ -449,7 +449,7 @@ pub(crate) fn Workbench(
                         }
                         div { class: "browser_actions",
                             button {
-                                class: "button ghost",
+                                class: "button ghost filter_toggle",
                                 onclick: move |_| show_filter.toggle(),
                                 if show_filter() { "Hide filter" } else { "Show filter" }
                             }

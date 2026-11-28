@@ -98,6 +98,14 @@ fn launch_desktop() {
                 window.set_outer_position(dpi::PhysicalPosition::new(x, y));
             }
         });
+    #[cfg(target_os = "linux")]
+    let config = {
+        use dioxus::desktop::tao::platform::unix::EventLoopBuilderExtUnix;
+
+        let mut event_loop = dioxus::desktop::tao::event_loop::EventLoopBuilder::with_user_event();
+        event_loop.with_app_id("ca.codejedi.cardfilter");
+        config.with_event_loop(event_loop.build())
+    };
     dioxus::LaunchBuilder::desktop()
         .with_cfg(config)
         .launch(App);
@@ -156,6 +164,36 @@ fn AppShell() -> Element {
                 }
 
                 const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+                const findModifier = isMac ? event.metaKey : event.ctrlKey;
+                const findKey = event.key.toLowerCase() === 'f'
+                    || (!isMac && event.ctrlKey && event.key.toLowerCase() === 'g');
+                if (findModifier && !event.altKey && !event.shiftKey && findKey) {
+                    const root = activeModal || document.querySelector('#workspace');
+                    const focusFilter = () => {
+                        const input = root?.querySelector('.card_text_filter');
+                        if (input) {
+                            input.focus();
+                            input.select();
+                            return true;
+                        }
+                        return false;
+                    };
+
+                    if (focusFilter()) {
+                        event.preventDefault();
+                        return;
+                    }
+                    if (!activeModal) {
+                        const toggle = root?.querySelector('.filter_toggle');
+                        if (toggle) {
+                            event.preventDefault();
+                            toggle.click();
+                            requestAnimationFrame(() => requestAnimationFrame(focusFilter));
+                            return;
+                        }
+                    }
+                }
+
                 const saveModifier = isMac ? event.metaKey : event.ctrlKey;
                 if (saveModifier && !event.altKey && !event.shiftKey
                     && event.key.toLowerCase() === 's' && !activeModal) {
@@ -241,6 +279,14 @@ fn KeyboardShortcutsModal(on_close: EventHandler<MouseEvent>) -> Element {
                     div {
                         dt { kbd { "Ctrl" } " + " kbd { "Space" } }
                         dd { "Show or hide the floating stack navigator. This is ignored while typing in a form control." }
+                    }
+                    div {
+                        dt { kbd { "Ctrl" } " + " kbd { "F" } }
+                        dd { "Focus and select the current stack's text filter on Windows and Linux. Ctrl+G is also accepted as an alias." }
+                    }
+                    div {
+                        dt { kbd { "Command" } " + " kbd { "F" } }
+                        dd { "Focus and select the current stack's text filter on macOS." }
                     }
                     div {
                         dt { kbd { "Ctrl" } " + " kbd { "S" } }

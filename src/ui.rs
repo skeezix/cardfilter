@@ -121,6 +121,7 @@ pub(crate) fn FilterPanel(
             label {
                 span { "Search name, trait, text, or pack" }
                 input {
+                    class: "card_text_filter",
                     r#type: "search",
                     placeholder: "Try Dwarf, Gondor, draw…",
                     value: filter().query,

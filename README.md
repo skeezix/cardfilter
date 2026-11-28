@@ -37,6 +37,13 @@ artwork cache from RingsDB.
 The web favicon uses `assets/favicon.ico`; the desktop window and packaged
 application use the higher-resolution gold-and-forest-green **CF** heraldic
 mark from `assets/icon.png`. Both files must remain tracked in the repository.
+On Linux, the desktop runtime also declares the GTK/Wayland application ID
+`ca.codejedi.cardfilter`, matching the bundle identifier. This lets KDE and
+other Wayland desktops associate an integrated AppImage launcher with the
+running window instead of showing the WebKit fallback icon. A raw AppImage or
+development executable launched without an installed desktop entry can still
+show a generic taskbar icon on Wayland; its embedded PNG remains correct, but
+the compositor has no launcher record from which to resolve it.
 
 ## A note on Slop
 
@@ -310,6 +317,10 @@ user-isolated storage, and a server-side asset-cache design.
 - `Escape` closes the active Cardfilter dialog when it is safe to do so.
 - `Ctrl+Space` toggles the floating stack navigator unless focus is in a text
   field, text area, or select control.
+- `Ctrl+F` on Windows/Linux and `Command+F` on macOS focus and select the
+  current stack's text filter. `Ctrl+G` is also accepted on Windows/Linux. If
+  the main filter is hidden, the shortcut opens it first. Inside the pull-card
+  picker, it targets that picker's filter instead.
 - `Ctrl+S` on Windows/Linux and `Command+S` on macOS save the deck collection.
   Until a custom JSON filename has been saved successfully, the shortcut opens
   the normal save dialog. After that, it silently overwrites that chosen deck
