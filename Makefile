@@ -21,6 +21,12 @@ produce_appimage:
 		exit 1; \
 	fi
 	dx bundle --desktop --release --no-default-features --features desktop --fullstack false --package-types appimage --out-dir "$(APPIMAGE_OUT_DIR)"
+	@artifacts="$$(find "$(abspath $(APPIMAGE_OUT_DIR))" -type f -iname '*.AppImage' -print 2>/dev/null)"; \
+	if [ -n "$$artifacts" ]; then \
+		printf '%s\n' "$$artifacts" | sed 's|^|AppImage artifact: |'; \
+	else \
+		echo "AppImage build completed, but no .AppImage was found under $(abspath $(APPIMAGE_OUT_DIR))."; \
+	fi
 
 produce_dmg:
 	@if [ "$$(uname -s)" != "Darwin" ]; then \
@@ -28,6 +34,12 @@ produce_dmg:
 		exit 1; \
 	fi
 	dx bundle --desktop --release --no-default-features --features desktop --fullstack false --package-types dmg --out-dir "$(DMG_OUT_DIR)"
+	@artifacts="$$(find "$(abspath $(DMG_OUT_DIR))" -type f -iname '*.dmg' -print 2>/dev/null)"; \
+	if [ -n "$$artifacts" ]; then \
+		printf '%s\n' "$$artifacts" | sed 's|^|DMG artifact: |'; \
+	else \
+		echo "DMG build completed, but no .dmg was found under $(abspath $(DMG_OUT_DIR))."; \
+	fi
 
 clean:
 	cargo clean

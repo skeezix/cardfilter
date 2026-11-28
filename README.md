@@ -129,11 +129,12 @@ Run this from a native Linux checkout:
 make produce_appimage
 ```
 
-This performs an optimized desktop build and places the resulting `.AppImage`
-in `dist/`. Dioxus desktop bundles are native-platform builds, so this target
-deliberately stops with an explanation on macOS or Windows. It produces an
-AppImage for the Linux machine's current CPU architecture; build separately on
-x86-64 and ARM64 if both artifacts are wanted.
+This performs an optimized desktop build, places the resulting `.AppImage`
+in `dist/`, and prints its absolute path. Dioxus desktop bundles are
+native-platform builds, so this target deliberately stops with an explanation
+on macOS or Windows. It produces an AppImage for the Linux machine's current
+CPU architecture; build separately on x86-64 and ARM64 if both artifacts are
+wanted.
 
 The Linux machine needs Rust, the Dioxus CLI, and the normal Dioxus desktop
 build dependencies. On Ubuntu/Debian, the dependency setup is:
@@ -158,9 +159,10 @@ Run this from a macOS checkout:
 make produce_dmg
 ```
 
-This performs an optimized desktop build and places the resulting `.dmg` in
-`dist/`. It builds for the Mac's current CPU architecture. To choose another
-output directory, use `make produce_dmg DMG_OUT_DIR=release-artifacts`.
+This performs an optimized desktop build, places the resulting `.dmg` in
+`dist/`, and prints its absolute path. It builds for the Mac's current CPU
+architecture. To choose another output directory, use
+`make produce_dmg DMG_OUT_DIR=release-artifacts`.
 
 The generated disk image is suitable for direct testing and informal
 distribution. Wider distribution without macOS security warnings additionally
