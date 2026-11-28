@@ -61,7 +61,7 @@ fn launch_desktop() {
         .with_title("Cardfilter — LOTR LCG workbench")
         .with_maximized(false)
         .with_window_icon(
-            dioxus::desktop::icon_from_memory(include_bytes!("../assets/favicon.ico")).ok(),
+            dioxus::desktop::icon_from_memory(include_bytes!("../assets/icon.png")).ok(),
         );
     #[cfg(target_os = "macos")]
     let window = window_builder.with_inner_size(dpi::LogicalSize::new(1280, 800));

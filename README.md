@@ -34,9 +34,9 @@ development artwork cache. Desktop builds bundle the small metadata seed but
 not the artwork cache; the in-app Asset Cache Manager constructs a per-user
 artwork cache from RingsDB.
 
-The web favicon, desktop window icon, and packaged application icon use the
-project's tracked gold-and-forest-green **CF** heraldic mark from
-`assets/favicon.ico`.
+The web favicon uses `assets/favicon.ico`; the desktop window and packaged
+application use the higher-resolution gold-and-forest-green **CF** heraldic
+mark from `assets/icon.png`. Both files must remain tracked in the repository.
 
 ## A note on Slop
 
