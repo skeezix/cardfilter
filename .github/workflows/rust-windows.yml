@@ -59,7 +59,13 @@ jobs:
               throw "No Windows release artifacts were produced."
           }
 
-          gh release create "$env:GITHUB_REF_NAME" $assets `
+          $tag = "$env:GITHUB_REF_NAME"
+
+          # delete existing release if present (keep the Git tag) .. squelch errors
+          gh release delete $tag --yes 2>$null
+
+          # create fresh release
+          gh release create $tag $assets `
               --verify-tag `
               --generate-notes `
-              --title "Cardfilter $env:GITHUB_REF_NAME"
+              --title "Cardfilter Windows $env:GITHUB_REF_NAME"
