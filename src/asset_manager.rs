@@ -84,7 +84,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                         p { class: "eyebrow", "Local-first data" }
                         h2 { id: "asset_manager_title", "Asset Cache Manager" }
                     }
-                    button { class: "icon_button", aria_label: "Close", disabled: purging(), onclick: move |event| on_close.call(event), "×" }
+                    button { class: "icon_button modal_cancel", aria_label: "Close", disabled: purging(), onclick: move |event| on_close.call(event), "×" }
                 }
                 p { class: "asset_intro",
                     "Cardfilter always reads cards and artwork from this local cache. RingsDB is contacted only when you explicitly request a missing database or missing artwork."

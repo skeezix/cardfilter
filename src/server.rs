@@ -96,8 +96,14 @@ pub async fn prepare_save_target(
     base_filename: String,
     uniquify: bool,
     format: ExportFormat,
+    preferred_directory: String,
 ) -> Result<FileTarget, ServerFnError> {
-    let directory = default_export_directory()?;
+    let preferred_directory = std::path::PathBuf::from(preferred_directory);
+    let directory = if preferred_directory.is_dir() {
+        preferred_directory
+    } else {
+        default_export_directory()?
+    };
     let filename = available_filename(&directory, &base_filename, uniquify, format)?;
     Ok(FileTarget {
         directory: directory.display().to_string(),
@@ -263,7 +269,7 @@ pub async fn load_ui_preferences() -> Result<UiPreferences, ServerFnError> {
     let path = ui_preferences_path();
     if !path.is_file() {
         let preferences = UiPreferences::default();
-        write_ui_preferences(&path, preferences)?;
+        write_ui_preferences(&path, &preferences)?;
         return Ok(preferences);
     }
     let bytes = std::fs::read(&path).map_err(|error| {
@@ -274,14 +280,14 @@ pub async fn load_ui_preferences() -> Result<UiPreferences, ServerFnError> {
     })?;
     let normalized = preferences.normalized();
     if normalized != preferences {
-        write_ui_preferences(&path, normalized)?;
+        write_ui_preferences(&path, &normalized)?;
     }
     Ok(normalized)
 }
 
 #[post("/api/preferences/ui")]
 pub async fn save_ui_preferences(preferences: UiPreferences) -> Result<(), ServerFnError> {
-    write_ui_preferences(&ui_preferences_path(), preferences.normalized())
+    write_ui_preferences(&ui_preferences_path(), &preferences.normalized())
 }
 
 #[post("/api/assets/database/fetch")]
@@ -379,7 +385,7 @@ fn ui_preferences_path() -> std::path::PathBuf {
 #[cfg(feature = "server")]
 fn write_ui_preferences(
     path: &std::path::Path,
-    preferences: UiPreferences,
+    preferences: &UiPreferences,
 ) -> Result<(), ServerFnError> {
     let bytes = serde_json::to_vec_pretty(&preferences).map_err(|error| {
         ServerFnError::new(format!("Could not serialize UI preferences: {error}"))

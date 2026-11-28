@@ -377,15 +377,37 @@ impl Workspace {
         self.selected_stack_id = new_id;
     }
 
-    pub fn remove_selected_experiment(&mut self) {
-        let selected = self.selected_stack_id.clone();
+    pub fn add_deck(&mut self) {
+        let number = self.next_stack_number;
+        let new_id = format!("deck_{number}");
+        self.next_stack_number += 1;
+        self.stacks.push(CardStack {
+            stack_id: new_id.clone(),
+            name: format!("Deck {number}"),
+            role: StackRole::Deck,
+            entries: BTreeMap::new(),
+        });
+        self.selected_stack_id = new_id;
+    }
+
+    pub fn remove_stack(&mut self, stack_id: &str) -> bool {
         let removable = self
-            .selected_stack()
-            .is_some_and(|stack| stack.role == StackRole::Experiment);
-        if removable {
-            self.stacks.retain(|stack| stack.stack_id != selected);
-            self.selected_stack_id = "main_deck".to_string();
+            .stacks
+            .iter()
+            .find(|stack| stack.stack_id == stack_id)
+            .is_some_and(|stack| stack.role != StackRole::CardPool);
+        if !removable {
+            return false;
         }
+        self.stacks.retain(|stack| stack.stack_id != stack_id);
+        if self.selected_stack_id == stack_id {
+            self.selected_stack_id = self
+                .pool()
+                .or_else(|| self.stacks.first())
+                .map(|stack| stack.stack_id.clone())
+                .unwrap_or_default();
+        }
+        true
     }
 
     pub fn unavailable_in_selected(&self) -> BTreeSet<String> {
@@ -633,6 +655,43 @@ mod tests {
         assert!(workspace.rename_selected_stack("Rohan allies".into()));
         assert_eq!(workspace.stacks[0].name, "Rohan allies");
         assert_eq!(workspace.stacks[0].entries.get("01001"), Some(&2));
+    }
+
+    #[test]
+    fn added_decks_are_included_in_the_decks_document() {
+        let mut workspace = transfer_test_workspace(StackRole::CardPool);
+        workspace.add_deck();
+        let added_id = workspace.selected_stack_id.clone();
+        workspace
+            .selected_stack_mut()
+            .expect("new deck")
+            .add("01002", 3);
+
+        let file = workspace.decks_file();
+
+        assert!(file
+            .decks
+            .iter()
+            .any(|stack| stack.stack_id == added_id && stack.entries.get("01002") == Some(&3)));
+    }
+
+    #[test]
+    fn non_pool_stacks_can_be_removed_but_the_pool_cannot() {
+        let mut workspace = transfer_test_workspace(StackRole::CardPool);
+        workspace.add_deck();
+        let deck_id = workspace.selected_stack_id.clone();
+
+        assert!(workspace.remove_stack(&deck_id));
+        assert_eq!(workspace.selected_stack_id, "source");
+        assert!(!workspace
+            .stacks
+            .iter()
+            .any(|stack| stack.stack_id == deck_id));
+        assert!(!workspace.remove_stack("source"));
+        assert!(workspace
+            .stacks
+            .iter()
+            .any(|stack| stack.stack_id == "source"));
     }
 
     fn transfer_test_workspace(source_role: StackRole) -> Workspace {

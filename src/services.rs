@@ -32,12 +32,15 @@ pub(crate) const MIN_GALLERY_CARD_WIDTH: u16 = 110;
 pub(crate) const MAX_GALLERY_CARD_WIDTH: u16 = 280;
 pub(crate) const DEFAULT_GALLERY_CARD_WIDTH: u16 = 150;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct UiPreferences {
     pub version: u8,
     pub gallery_card_width: u16,
     pub stack_navigator_collapsed: bool,
+    pub card_pool_export_directory: String,
+    pub decks_export_directory: String,
+    pub deck_quick_save_filename: String,
 }
 
 impl Default for UiPreferences {
@@ -46,17 +49,21 @@ impl Default for UiPreferences {
             version: 2,
             gallery_card_width: DEFAULT_GALLERY_CARD_WIDTH,
             stack_navigator_collapsed: false,
+            card_pool_export_directory: String::new(),
+            decks_export_directory: String::new(),
+            deck_quick_save_filename: String::new(),
         }
     }
 }
 
 impl UiPreferences {
-    pub(crate) fn normalized(mut self) -> Self {
-        self.version = 2;
-        self.gallery_card_width = self
+    pub(crate) fn normalized(&self) -> Self {
+        let mut normalized = self.clone();
+        normalized.version = 2;
+        normalized.gallery_card_width = normalized
             .gallery_card_width
             .clamp(MIN_GALLERY_CARD_WIDTH, MAX_GALLERY_CARD_WIDTH);
-        self
+        normalized
     }
 }
 
@@ -132,7 +139,7 @@ pub(crate) async fn load_application() -> ServiceResult<ApplicationData> {
 pub(crate) async fn load_ui_preferences() -> ServiceResult<UiPreferences> {
     server::load_ui_preferences()
         .await
-        .map(UiPreferences::normalized)
+        .map(|preferences| preferences.normalized())
         .map_err(|error| error.to_string())
 }
 
@@ -148,8 +155,9 @@ pub(crate) async fn prepare_save_target(
     base_filename: String,
     uniquify: bool,
     format: ExportFormat,
+    preferred_directory: String,
 ) -> ServiceResult<FileTarget> {
-    server::prepare_save_target(base_filename, uniquify, format)
+    server::prepare_save_target(base_filename, uniquify, format, preferred_directory)
         .await
         .map_err(|error| error.to_string())
 }
@@ -315,5 +323,15 @@ mod tests {
             too_large.normalized().gallery_card_width,
             MAX_GALLERY_CARD_WIDTH
         );
+    }
+
+    #[test]
+    fn older_preferences_default_the_quick_save_filename() {
+        let preferences: UiPreferences = serde_json::from_str(
+            r#"{"version":2,"gallery_card_width":150,"stack_navigator_collapsed":false}"#,
+        )
+        .expect("older preferences remain readable");
+
+        assert!(preferences.deck_quick_save_filename.is_empty());
     }
 }

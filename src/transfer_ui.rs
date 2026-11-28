@@ -25,7 +25,7 @@ pub(crate) fn PushModal(
                         p { class: "eyebrow", "Push visible cards" }
                         h2 { id: "push_title", "From {source_name}" }
                     }
-                    button { class: "icon_button", aria_label: "Close", onclick: move |event| on_cancel.call(event), "×" }
+                    button { class: "icon_button modal_cancel", aria_label: "Close", onclick: move |event| on_cancel.call(event), "×" }
                 }
                 label { class: "modal_select",
                     span { "Destination stack" }
@@ -133,7 +133,7 @@ pub(crate) fn PullModal(
                         p { class: "eyebrow", "Pull cards into" }
                         h2 { id: "pull_title", "{destination_name}" }
                     }
-                    button { class: "icon_button", aria_label: "Close", onclick: move |event| on_cancel.call(event), "×" }
+                    button { class: "icon_button modal_cancel", aria_label: "Close", onclick: move |event| on_cancel.call(event), "×" }
                 }
                 div { class: "pull_source_bar",
                     label { class: "modal_select",

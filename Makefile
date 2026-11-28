@@ -2,6 +2,8 @@
 
 APPIMAGE_OUT_DIR ?= dist
 DMG_OUT_DIR ?= dist
+BUILD_DATE ?= $(shell LC_ALL=C date "+%d-%b-%Y")
+export CARDFILTER_BUILD_DATE := $(BUILD_DATE)
 
 build_web:
 	dx build --fullstack true @client --web --no-default-features --features web @server --server --no-default-features --features server

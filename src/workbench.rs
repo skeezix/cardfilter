@@ -1,9 +1,10 @@
 use crate::domain::{
     ApplicationData, CardDefinition, CardStack, FilterSpec, StackRole, TransferMode, Workspace,
 };
-use crate::persistence_ui::{SaveFileModal, SaveKind};
+use crate::persistence_ui::{SaveCompletion, SaveFileModal, SaveKind};
 use crate::services::{
-    pick_and_load_card_pool, pick_and_load_decks, save_ui_preferences, UiPreferences,
+    pick_and_load_card_pool, pick_and_load_decks, save_decks_file, save_ui_preferences,
+    ExportFormat, FileTarget, SaveFileOutcome, UiPreferences,
 };
 use crate::transfer_ui::*;
 use crate::ui::*;
@@ -71,6 +72,8 @@ pub(crate) fn Workbench(
     let mut pull_selection = use_signal(BTreeSet::<String>::new);
     let mut editing_stack_name = use_signal(|| false);
     let mut stack_name_draft = use_signal(String::new);
+    let mut pending_stack_delete = use_signal(|| None::<(String, String)>);
+    let mut quick_save_running = use_signal(|| false);
 
     let catalog_for_stack_cards = catalog.clone();
     let stack_cards_cache = use_memo(move || {
@@ -163,6 +166,55 @@ pub(crate) fn Workbench(
 
     rsx! {
         main { class: "workbench", id: "workspace",
+            button {
+                class: "shortcut_target",
+                id: "deck_quick_save",
+                tabindex: "-1",
+                aria_hidden: "true",
+                disabled: quick_save_running(),
+                onclick: move |_| {
+                    if workspace().stacks.iter().all(|stack| !matches!(stack.role, StackRole::Deck | StackRole::Sideboard)) {
+                        status.set("There are no decks or sideboards to save".to_string());
+                        return;
+                    }
+                    let current_preferences = preferences();
+                    if current_preferences.deck_quick_save_filename.is_empty()
+                        || current_preferences.decks_export_directory.is_empty()
+                    {
+                        save_kind.set(Some(SaveKind::Decks));
+                        return;
+                    }
+
+                    quick_save_running.set(true);
+                    status.set("Saving decks…".to_string());
+                    let target = FileTarget {
+                        directory: current_preferences.decks_export_directory,
+                        filename: current_preferences.deck_quick_save_filename,
+                    };
+                    let document = workspace().decks_file();
+                    spawn(async move {
+                        match save_decks_file(target, document, true).await {
+                            Ok(SaveFileOutcome::Saved { path }) => status.set(format!("Saved to {path}")),
+                            Ok(SaveFileOutcome::AlreadyExists { .. }) => {
+                                status.set("Could not overwrite the quick-save target; review the destination".to_string());
+                                save_kind.set(Some(SaveKind::Decks));
+                            }
+                            Err(error) => {
+                                preferences.write().deck_quick_save_filename.clear();
+                                let snapshot = preferences();
+                                let message = format!("Quick save failed: {error}");
+                                spawn(async move {
+                                    let _ = save_ui_preferences(snapshot).await;
+                                });
+                                status.set(message);
+                                save_kind.set(Some(SaveKind::Decks));
+                            }
+                        }
+                        quick_save_running.set(false);
+                    });
+                },
+                "Save decks"
+            }
             section { class: "workspace_header",
                 div {
                     p { class: "eyebrow", "{workspace_snapshot.game_name}" }
@@ -278,6 +330,19 @@ pub(crate) fn Workbench(
                                 filter.set(FilterSpec::default());
                             },
                         }
+                    }
+                    button {
+                        class: "new_stack",
+                        onclick: move |_| commit(
+                            &mut workspace,
+                            &mut undo_stack,
+                            &mut redo_stack,
+                            &mut status,
+                            "Created a new deck",
+                            |workspace| workspace.add_deck(),
+                        ),
+                        span { "+" }
+                        "New deck"
                     }
                 }
                 div { class: "stack_lane idea_lane",
@@ -400,18 +465,17 @@ pub(crate) fn Workbench(
                                 ),
                                 "Clone as idea"
                             }
-                            if stack.role == StackRole::Experiment {
+                            if stack.role != StackRole::CardPool {
                                 button {
-                                    class: "button danger",
-                                    onclick: move |_| commit(
-                                        &mut workspace,
-                                        &mut undo_stack,
-                                        &mut redo_stack,
-                                        &mut status,
-                                        "Deleted the idea stack",
-                                        |workspace| workspace.remove_selected_experiment(),
-                                    ),
-                                    "Delete"
+                                    class: "icon_button delete_stack_button",
+                                    aria_label: "Delete {stack.name}",
+                                    title: "Delete stack",
+                                    onclick: {
+                                        let stack_id = stack.stack_id.clone();
+                                        let stack_name = stack.name.clone();
+                                        move |_| pending_stack_delete.set(Some((stack_id.clone(), stack_name.clone())))
+                                    },
+                                    "🗑"
                                 }
                             }
                         }
@@ -652,13 +716,82 @@ pub(crate) fn Workbench(
             SaveFileModal {
                 kind,
                 base_filename: if kind == SaveKind::CardPool { pool_filename.clone() } else { decks_filename.clone() },
+                preferred_directory: if kind == SaveKind::CardPool {
+                    preferences().card_pool_export_directory
+                } else {
+                    preferences().decks_export_directory
+                },
                 workspace: workspace_snapshot.clone(),
                 catalog: catalog.clone(),
-                on_saved: move |path| {
-                    status.set(format!("Saved to {path}"));
+                on_directory_changed: move |directory| {
+                    if kind == SaveKind::CardPool {
+                        preferences.write().card_pool_export_directory = directory;
+                    } else {
+                        preferences.write().decks_export_directory = directory;
+                    }
+                    let snapshot = preferences();
+                    spawn(async move {
+                        let _ = save_ui_preferences(snapshot).await;
+                    });
+                },
+                on_saved: move |completion: SaveCompletion| {
+                    if kind == SaveKind::CardPool {
+                        preferences.write().card_pool_export_directory = completion.target.directory.clone();
+                    } else {
+                        let mut current = preferences.write();
+                        current.decks_export_directory = completion.target.directory.clone();
+                        current.deck_quick_save_filename = if completion.format == ExportFormat::Json
+                            && completion.filename_customized
+                        {
+                            completion.target.filename.clone()
+                        } else {
+                            String::new()
+                        };
+                    }
+                    let snapshot = preferences();
+                    spawn(async move {
+                        let _ = save_ui_preferences(snapshot).await;
+                    });
+                    status.set(format!("Saved to {}", completion.path));
                     save_kind.set(None);
                 },
                 on_cancel: move |_| save_kind.set(None),
+            }
+        }
+
+        if let Some((stack_id, stack_name)) = pending_stack_delete() {
+            div { class: "modal_backdrop", role: "presentation",
+                section { class: "confirm_modal", role: "dialog", aria_modal: "true", aria_labelledby: "delete_stack_title",
+                    header { class: "modal_header",
+                        div {
+                            p { class: "eyebrow", "Delete stack" }
+                            h2 { id: "delete_stack_title", "Delete {stack_name}?" }
+                        }
+                        button { class: "icon_button modal_cancel", aria_label: "Close", onclick: move |_| pending_stack_delete.set(None), "×" }
+                    }
+                    p { "This removes the stack and all of its card quantities from the current workspace. You can still use Undo immediately afterward." }
+                    div { class: "modal_actions",
+                        button { class: "button ghost", onclick: move |_| pending_stack_delete.set(None), "Cancel" }
+                        button {
+                            class: "button danger",
+                            onclick: move |_| {
+                                let id = stack_id.clone();
+                                commit(
+                                    &mut workspace,
+                                    &mut undo_stack,
+                                    &mut redo_stack,
+                                    &mut status,
+                                    "Deleted the stack",
+                                    move |workspace| { workspace.remove_stack(&id); },
+                                );
+                                pending_stack_delete.set(None);
+                                selected_card_id.set(String::new());
+                                filter.set(FilterSpec::default());
+                            },
+                            "Yes, delete"
+                        }
+                    }
+                }
             }
         }
     }

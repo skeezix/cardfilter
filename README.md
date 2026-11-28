@@ -34,6 +34,9 @@ development artwork cache. Desktop builds bundle the small metadata seed but
 not the artwork cache; the in-app Asset Cache Manager constructs a per-user
 artwork cache from RingsDB.
 
+The web favicon, desktop window icon, and packaged application icon use the
+project's gold-and-forest-green **CF** heraldic mark from `assets/icon.png`.
+
 ## A note on Slop
 
 There is a significant amount of both human and LLM at work here, as I'm learning Dioxus. I'm
@@ -47,7 +50,14 @@ Think of that what you will.
 ## Lifecycle
 
 The Makefile records the complete `dx` feature combinations so web and desktop
-cannot accidentally be mixed.
+cannot accidentally be mixed. It also exports `CARDFILTER_BUILD_DATE` in
+`DD-Mon-YYYY` form for Rust's compile-time `option_env!` macro; the resulting
+date is shown by the top-bar **About** dialog. A reproducible or otherwise
+custom date can be supplied with, for example,
+`make build_desktop BUILD_DATE=27-Nov-2026`. Builds invoked directly through
+Cargo or `dx`, without that environment variable, identify themselves as a
+development build. The About dialog also opens an in-app keyboard reference
+and a scrollable, Markdown-formatted copy of the README embedded into the build.
 
 ### Local web mode
 
@@ -173,9 +183,14 @@ Persistence is intentionally split into two portable JSON document formats:
 
 - **Save/Load card pool** handles only the named card pool. Its suggested name
   is `card_pool_<pool name>.json`.
-- **Save/Load decks** handles the decks and sideboards in **Deck construction**.
-  Its suggested name is `decks_<main deck name>.json`; the app adds `_1`, `_2`,
-  and so on when necessary to suggest an unused name.
+- **Save/Load decks** handles every deck and sideboard in **Deck construction**
+  as one list. Its suggested name is `decks_<main deck name>.json`; the app adds
+  `_1`, `_2`, and so on when necessary to suggest an unused name.
+
+The card-pool and decks dialogs remember their destination folders separately.
+Picking a folder once makes it the initial destination on later saves; if that
+folder is no longer available, Cardfilter falls back to its normal exports
+directory.
 
 Both save dialogs also offer export-only **Standard Markdown** (`.md`) and
 **Plain text** (`.txt`) formats. Changing the format updates the filename
@@ -259,7 +274,8 @@ Gallery views include a scale control for choosing the card-face width. The
 preference is shared with the pull-card gallery and persists in
 `config/uiprefs.json`. The fixed right-edge stack navigator remains available
 while the card browser is scrolled and its collapsed state is persisted there
-as well. Desktop window geometry is intentionally not persisted: every launch
+as well. The most recently selected card-pool and deck save directories are
+also remembered. Desktop window geometry is intentionally not persisted: every launch
 opens a centered, normally resizable window occupying 85% of the current
 monitor's width and height.
 `config/` sits beside the per-user `cache/` and `exports/` directories. In local web mode it is
@@ -269,12 +285,13 @@ not remove UI preferences.
 Web mode uses `assets/data/cards_all.json` and `assets/card_art/` in the source
 checkout. Desktop mode writes under the operating system's per-user application
 data location (for example
-`~/Library/Application Support/ca.JeffMitchell.Cardfilter/` on macOS), with:
+`~/Library/Application Support/ca.Codejedi.Cardfilter/` on macOS), with:
 
 ```text
 cache/cards_all.json
 cache/card_art/
 exports/
+config/uiprefs.json
 ```
 
 The installed application and bundled resources are treated as read-only.
@@ -287,6 +304,19 @@ The current web mode is deliberately local. Turning it into a hosted multi-user
 service would additionally require browser-native file transfer, authentication,
 user-isolated storage, and a server-side asset-cache design.
 
+## Keyboard shortcuts
+
+- `Escape` closes the active Cardfilter dialog when it is safe to do so.
+- `Ctrl+Space` toggles the floating stack navigator unless focus is in a text
+  field, text area, or select control.
+- `Ctrl+S` on Windows/Linux and `Command+S` on macOS save the deck collection.
+  Until a custom JSON filename has been saved successfully, the shortcut opens
+  the normal save dialog. After that, it silently overwrites that chosen deck
+  file. Saving with a generated filename, or exporting Markdown/plain text,
+  returns the shortcut to the dialog-first behavior.
+- `Tab` and `Shift+Tab` are not intercepted; the platform's normal focus order
+  moves through buttons and form controls.
+
 ## Current scope
 
 - Gallery, compact list, and visual focus/card-fan views
@@ -297,7 +327,8 @@ user-isolated storage, and a server-side asset-cache design.
 - A large pull picker with its own source, filter, gallery/list views, and selection
 - Separate portable save/load formats for card pools and constructed decks
 - Copy/move between stacks while preserving or explicitly adjusting quantities
-- Pool, deck, sideboard, and disposable experiment stacks
+- Pool, multiple deck, sideboard, and disposable experiment stacks
+- Confirmed deletion of deck, sideboard, and experiment stacks with Undo support
 - Non-destructive pool legality reporting
 - Clone, undo, redo, native file pickers, overwrite confirmation, and atomic saves
 - Responsive and reduced-motion styling

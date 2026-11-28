@@ -140,8 +140,14 @@ pub(crate) async fn prepare_save_target(
     base_filename: String,
     uniquify: bool,
     format: ExportFormat,
+    preferred_directory: String,
 ) -> Result<FileTarget> {
-    let directory = default_export_directory()?;
+    let preferred_directory = PathBuf::from(preferred_directory);
+    let directory = if preferred_directory.is_dir() {
+        preferred_directory
+    } else {
+        default_export_directory()?
+    };
     let filename = available_filename(&directory, &base_filename, uniquify, format)?;
     Ok(FileTarget {
         directory: directory.display().to_string(),
@@ -489,7 +495,7 @@ pub(crate) fn read_card_art(card_id: &str) -> Result<Vec<u8>> {
 }
 
 fn project_directories() -> Result<directories::ProjectDirs> {
-    directories::ProjectDirs::from("ca", "JeffMitchell", "Cardfilter")
+    directories::ProjectDirs::from("ca", "Codejedi", "Cardfilter")
         .ok_or_else(|| "Could not determine the current user's application-data folder".to_string())
 }
 

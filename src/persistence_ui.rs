@@ -13,6 +13,14 @@ pub(crate) enum SaveKind {
     Decks,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SaveCompletion {
+    pub path: String,
+    pub target: FileTarget,
+    pub format: ExportFormat,
+    pub filename_customized: bool,
+}
+
 impl SaveKind {
     fn title(self) -> &'static str {
         match self {
@@ -63,19 +71,32 @@ impl ExportFormat {
 pub(crate) fn SaveFileModal(
     kind: SaveKind,
     base_filename: String,
+    preferred_directory: String,
     workspace: Workspace,
     catalog: Rc<Vec<CardDefinition>>,
-    on_saved: EventHandler<String>,
+    on_directory_changed: EventHandler<String>,
+    on_saved: EventHandler<SaveCompletion>,
     on_cancel: EventHandler<MouseEvent>,
 ) -> Element {
     let base_for_prepare = base_filename.clone();
+    let directory_for_prepare = preferred_directory.clone();
     let preparation = use_resource(move || {
         let base_filename = base_for_prepare.clone();
-        async move { prepare_save_target(base_filename, kind.uniquify(), ExportFormat::Json).await }
+        let preferred_directory = directory_for_prepare.clone();
+        async move {
+            prepare_save_target(
+                base_filename,
+                kind.uniquify(),
+                ExportFormat::Json,
+                preferred_directory,
+            )
+            .await
+        }
     });
     let mut initialized = use_signal(|| false);
     let mut directory = use_signal(String::new);
     let mut filename = use_signal(String::new);
+    let mut suggested_filename = use_signal(String::new);
     let mut saving = use_signal(|| false);
     let mut error = use_signal(String::new);
     let mut conflict_path = use_signal(|| None::<String>);
@@ -84,7 +105,8 @@ pub(crate) fn SaveFileModal(
     if !initialized() {
         if let Some(Ok(target)) = preparation() {
             directory.set(target.directory);
-            filename.set(target.filename);
+            filename.set(target.filename.clone());
+            suggested_filename.set(target.filename);
             initialized.set(true);
         }
     }
@@ -97,7 +119,7 @@ pub(crate) fn SaveFileModal(
                         p { class: "eyebrow", if export_format() == ExportFormat::Json { "Portable document" } else { "Readable export" } }
                         h2 { id: "save_file_title", "{kind.title()}" }
                     }
-                    button { class: "icon_button", aria_label: "Close", disabled: saving(), onclick: move |event| on_cancel.call(event), "×" }
+                    button { class: "icon_button modal_cancel", aria_label: "Close", disabled: saving(), onclick: move |event| on_cancel.call(event), "×" }
                 }
                 p { class: "save_intent",
                     if export_format() == ExportFormat::Json {
@@ -121,6 +143,7 @@ pub(crate) fn SaveFileModal(
                                 let next = ExportFormat::from_key(&event.value());
                                 export_format.set(next);
                                 filename.set(next.apply_extension(&filename()));
+                                suggested_filename.set(next.apply_extension(&suggested_filename()));
                                 conflict_path.set(None);
                                 error.set(String::new());
                             },
@@ -143,11 +166,16 @@ pub(crate) fn SaveFileModal(
                                         let current = directory();
                                         let base = filename();
                                         let format = export_format();
+                                        let was_customized = filename() != suggested_filename();
                                         spawn(async move {
                                             match pick_directory(current, base, kind.uniquify(), format).await {
                                                 Ok(Some(target)) => {
-                                                    directory.set(target.directory);
-                                                    filename.set(target.filename);
+                                                    directory.set(target.directory.clone());
+                                                    filename.set(target.filename.clone());
+                                                    if !was_customized {
+                                                        suggested_filename.set(target.filename);
+                                                    }
+                                                    on_directory_changed.call(target.directory);
                                                     conflict_path.set(None);
                                                     error.set(String::new());
                                                 }
@@ -187,12 +215,19 @@ pub(crate) fn SaveFileModal(
                                     onclick: move |_| {
                                         saving.set(true);
                                         let target = FileTarget { directory: directory(), filename: filename() };
+                                        let saved_target = target.clone();
+                                        let filename_customized = filename() != suggested_filename();
                                         let snapshot = workspace.clone();
                                         let cards = catalog.clone();
                                         let format = export_format();
                                         spawn(async move {
                                             match save_document(kind, snapshot, &cards, target, format, true).await {
-                                                Ok(SaveFileOutcome::Saved { path }) => on_saved.call(path),
+                                                Ok(SaveFileOutcome::Saved { path }) => on_saved.call(SaveCompletion {
+                                                    path,
+                                                    target: saved_target,
+                                                    format,
+                                                    filename_customized,
+                                                }),
                                                 Ok(SaveFileOutcome::AlreadyExists { .. }) => error.set("The file still exists and could not be overridden.".to_string()),
                                                 Err(save_error) => error.set(save_error),
                                             }
@@ -216,12 +251,19 @@ pub(crate) fn SaveFileModal(
                                     saving.set(true);
                                     error.set(String::new());
                                     let target = FileTarget { directory: directory(), filename: filename() };
+                                    let saved_target = target.clone();
+                                    let filename_customized = filename() != suggested_filename();
                                     let snapshot = workspace.clone();
                                     let cards = catalog.clone();
                                     let format = export_format();
                                     spawn(async move {
                                         match save_document(kind, snapshot, &cards, target, format, false).await {
-                                            Ok(SaveFileOutcome::Saved { path }) => on_saved.call(path),
+                                            Ok(SaveFileOutcome::Saved { path }) => on_saved.call(SaveCompletion {
+                                                path,
+                                                target: saved_target,
+                                                format,
+                                                filename_customized,
+                                            }),
                                             Ok(SaveFileOutcome::AlreadyExists { path }) => conflict_path.set(Some(path)),
                                             Err(save_error) => error.set(save_error),
                                         }
