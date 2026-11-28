@@ -1,11 +1,13 @@
-name: Rust
-run-name: ${{ github.actor }} invoking build action
 
 on:
   push:
     branches: [ "main" ]
+    tags:
+      - release*
   pull_request:
     branches: [ "main" ]
+    tags:
+      - release*
 
 env:
   CARGO_TERM_COLOR: always
@@ -33,4 +35,29 @@ jobs:
       - run: rustup target add x86_64-pc-windows-msvc
       - run: cargo install dioxus-cli --version 0.7.10 --locked
       - run: dx bundle --desktop --release --no-default-features --features desktop --fullstack false --package-types nsis --package-types msi
+      - run: echo "This job's status is ${{ job.status }}."
   
+      # build a gh formal release
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: cardfilter-windows
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $assets = Get-ChildItem dist -File |
+              ForEach-Object { $_.FullName }
+
+          if ($assets.Count -eq 0) {
+              throw "No Windows release artifacts were produced."
+          }
+
+          gh release create "$env:GITHUB_REF_NAME" $assets `
+              --verify-tag `
+              --generate-notes `
+              --title "Cardfilter $env:GITHUB_REF_NAME"
