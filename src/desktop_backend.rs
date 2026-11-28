@@ -150,7 +150,7 @@ pub(crate) fn save_window_geometry(
         preferences.window_height = Some(height);
     }
     preferences.window_maximized = false;
-    preferences.window_geometry_version = 1;
+    preferences.window_geometry_version = 2;
     write_json_atomically(&ui_preferences_path()?, &preferences.normalized())
 }
 

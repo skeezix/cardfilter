@@ -50,70 +50,86 @@ fn main() {
 #[cfg(feature = "desktop")]
 fn launch_desktop() {
     use dioxus::desktop::tao::{dpi, event};
+    use std::{cell::RefCell, rc::Rc, sync::Arc};
 
     let preferences = desktop_backend::load_ui_preferences_now().unwrap_or_default();
     let restored_size = preferences.window_width.zip(preferences.window_height);
     let use_default_geometry = restored_size.is_none()
         || preferences.window_maximized
         || preferences.window_geometry_version < 1;
-    let mut window = dioxus::desktop::WindowBuilder::new()
+    let window = dioxus::desktop::WindowBuilder::new()
         .with_title("Cardfilter — LOTR LCG workbench")
         .with_maximized(false)
         .with_inner_size(dpi::PhysicalSize::new(1280, 800));
-    if !use_default_geometry {
-        let (width, height) = restored_size.expect("restored size was checked above");
-        window = window.with_inner_size(dpi::PhysicalSize::new(width, height));
-    }
-    if !use_default_geometry {
-        let (x, y) = preferences
-            .window_x
-            .zip(preferences.window_y)
-            .unwrap_or((0, 0));
-        window = window.with_position(dpi::PhysicalPosition::new(x, y));
-    }
-
-    let mut position = if use_default_geometry {
-        None
-    } else {
-        preferences.window_x.zip(preferences.window_y)
-    };
-    let mut size = if use_default_geometry {
-        None
-    } else {
-        restored_size
-    };
+    let native_window = Rc::new(RefCell::new(
+        None::<Arc<dioxus::desktop::tao::window::Window>>,
+    ));
+    let window_for_events = native_window.clone();
     let config = dioxus::desktop::Config::new()
         .with_menu(None)
         .with_window(window)
         .with_on_window(move |window, _| {
+            let current_outer = window.outer_size();
+            let current_inner = window.inner_size();
+            let frame_width = current_outer.width.saturating_sub(current_inner.width);
+            let frame_height = current_outer.height.saturating_sub(current_inner.height);
+
             if use_default_geometry {
                 if let Some(monitor) = window
                     .current_monitor()
                     .or_else(|| window.primary_monitor())
                 {
                     let monitor_size = monitor.size();
-                    let width = (monitor_size.width * 85 / 100).max(800);
-                    let height = (monitor_size.height * 85 / 100).max(600);
-                    window.set_inner_size(dpi::PhysicalSize::new(width, height));
+                    let outer_width = (monitor_size.width * 85 / 100).max(800);
+                    let outer_height = (monitor_size.height * 85 / 100).max(600);
+                    window.set_inner_size(dpi::PhysicalSize::new(
+                        outer_width.saturating_sub(frame_width),
+                        outer_height.saturating_sub(frame_height),
+                    ));
 
                     let monitor_position = monitor.position();
-                    let x = monitor_position.x + (monitor_size.width - width) as i32 / 2;
-                    let y = monitor_position.y + (monitor_size.height - height) as i32 / 2;
+                    let x = monitor_position.x + (monitor_size.width - outer_width) as i32 / 2;
+                    let y = monitor_position.y + (monitor_size.height - outer_height) as i32 / 2;
+                    window.set_outer_position(dpi::PhysicalPosition::new(x, y));
+                }
+            } else if let Some((stored_width, stored_height)) = restored_size {
+                // Geometry version 1 stored the inner WebView size. Add the live
+                // KDE/macOS/Windows frame once while migrating it to version 2.
+                let (outer_width, outer_height) = if preferences.window_geometry_version < 2 {
+                    (
+                        stored_width.saturating_add(frame_width),
+                        stored_height.saturating_add(frame_height),
+                    )
+                } else {
+                    (stored_width, stored_height)
+                };
+                window.set_inner_size(dpi::PhysicalSize::new(
+                    outer_width.saturating_sub(frame_width),
+                    outer_height.saturating_sub(frame_height),
+                ));
+                if let Some((x, y)) = preferences.window_x.zip(preferences.window_y) {
                     window.set_outer_position(dpi::PhysicalPosition::new(x, y));
                 }
             }
+            *native_window.borrow_mut() = Some(window);
         })
         .with_custom_event_handler(move |desktop_event, _| {
-            if let event::Event::WindowEvent { event, .. } = desktop_event {
-                match event {
-                    event::WindowEvent::Moved(next) => position = Some((next.x, next.y)),
-                    event::WindowEvent::Resized(next) => {
-                        size = Some((next.width, next.height));
-                    }
-                    event::WindowEvent::CloseRequested => {
-                        let _ = desktop_backend::save_window_geometry(position, size);
-                    }
-                    _ => {}
+            if let event::Event::WindowEvent {
+                event: event::WindowEvent::CloseRequested,
+                ..
+            } = desktop_event
+            {
+                let window = window_for_events.borrow();
+                if let Some(window) = window.as_ref() {
+                    let outer_size = window.outer_size();
+                    let position = window
+                        .outer_position()
+                        .ok()
+                        .map(|position| (position.x, position.y));
+                    let _ = desktop_backend::save_window_geometry(
+                        position,
+                        Some((outer_size.width, outer_size.height)),
+                    );
                 }
             }
         });

@@ -40,6 +40,7 @@ pub(crate) struct UiPreferences {
     pub stack_navigator_collapsed: bool,
     pub window_x: Option<i32>,
     pub window_y: Option<i32>,
+    // Version 2 stores the complete framed (outer) window size.
     pub window_width: Option<u32>,
     pub window_height: Option<u32>,
     // Retained for migrating preferences written by the former maximized-window default.
