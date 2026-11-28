@@ -35,7 +35,8 @@ not the artwork cache; the in-app Asset Cache Manager constructs a per-user
 artwork cache from RingsDB.
 
 The web favicon, desktop window icon, and packaged application icon use the
-project's gold-and-forest-green **CF** heraldic mark from `assets/icon.png`.
+project's tracked gold-and-forest-green **CF** heraldic mark from
+`assets/favicon.ico`.
 
 ## A note on Slop
 
