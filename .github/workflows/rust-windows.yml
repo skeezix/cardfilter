@@ -14,6 +14,9 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+permissions:
+  contents: write
+
 jobs:
 
   build:
@@ -47,7 +50,7 @@ jobs:
           path: D:\a\cardfilter\cardfilter\target\dx\cardfilter\bundle\windows\msi\*
           if-no-files-found: error
 
-      - name: Create GitHub Release
+      - name: Upload assets to GitHub release already created in Web UI
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -62,10 +65,17 @@ jobs:
           $tag = "$env:GITHUB_REF_NAME"
 
           # delete existing release if present (keep the Git tag) .. squelch errors
-          gh release delete $tag --yes 2>$null
+          # gh release delete $tag --yes 2>$null
 
           # create fresh release
-          gh release create $tag $assets `
-              --verify-tag `
-              --generate-notes `
-              --title "Cardfilter Windows $env:GITHUB_REF_NAME"
+          # gh release create $tag $assets `
+          #     --verify-tag `
+          #     --generate-notes `
+          #     --title "Cardfilter Windows $env:GITHUB_REF_NAME"
+
+          # upload to the release created by the UI
+          gh release upload $tag $assets --clobber
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to upload release assets."
+          }
