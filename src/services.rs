@@ -264,6 +264,7 @@ pub(crate) async fn open_asset_cache_directory() -> ServiceResult<String> {
 pub(crate) fn use_runtime_asset_handler() {
     use dioxus::desktop::wry::http::{Response, StatusCode};
 
+    // Cache images stay outside the bundle, so expose only validated card-art requests.
     dioxus::desktop::use_asset_handler("card-cache", move |request, responder| {
         let response = request
             .uri()

@@ -1,3 +1,5 @@
+//! Quantity-aware push and pull dialogs.
+
 use crate::domain::{CardDefinition, CardStack, FilterSpec, PackDefinition, StackRole};
 use crate::services::UiPreferences;
 use crate::ui::{card_art_src, CardHoverSummary, EmptyStack, FilterPanel, GalleryScaleControl};
@@ -141,6 +143,7 @@ pub(crate) fn PullModal(
                         select {
                             value: source,
                             onchange: move |event| {
+                                // Selections belong to one source and must not leak into another.
                                 source.set(event.value());
                                 selection.write().clear();
                                 filter.set(FilterSpec::default());

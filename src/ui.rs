@@ -1,3 +1,5 @@
+//! Reusable card browsing, filtering, and navigation components.
+
 use crate::domain::{CardDefinition, FilterSpec, PackDefinition};
 use crate::services::{
     save_ui_preferences, UiPreferences, MAX_GALLERY_CARD_WIDTH, MIN_GALLERY_CARD_WIDTH,
@@ -81,6 +83,7 @@ pub(crate) fn FilterPanel(
     let valid_packs = pack_codes.clone();
     let valid_costs: BTreeSet<String> = costs.iter().cloned().collect();
     use_effect(move || {
+        // Stack changes can leave a selected facet meaningless; clear only stale choices.
         let current = filter();
         let needs_update = (current.card_type != "all"
             && !valid_types.contains(&current.card_type))
@@ -294,6 +297,7 @@ pub(crate) fn GalleryScaleControl(mut preferences: Signal<UiPreferences>) -> Ele
                         let width = width.clamp(MIN_GALLERY_CARD_WIDTH, MAX_GALLERY_CARD_WIDTH);
                         preferences.write().gallery_card_width = width;
                         let snapshot = preferences();
+                        // Preference writes are best-effort and should never stall the slider.
                         spawn(async move {
                             let _ = save_ui_preferences(snapshot).await;
                         });
@@ -444,6 +448,7 @@ pub(crate) fn FocusView(
                         move |event: Event<PointerData>| {
                             if let Some(start_x) = pointer_start_x() {
                                 let distance = event.client_coordinates().x - start_x;
+                                // Ignore short movement so ordinary clicks and taps remain clicks.
                                 if distance >= 45.0 {
                                     selected_card_id.set(previous_id.clone());
                                 } else if distance <= -45.0 {

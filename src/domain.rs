@@ -1,3 +1,5 @@
+//! Core card and workspace state, independent of UI and storage.
+
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -52,6 +54,7 @@ impl CardDefinition {
 }
 
 fn contains_case_insensitive(haystack: &str, lowercase_needle: &str) -> bool {
+    // Most card data is ASCII, so avoid allocating a lowercase copy on that path.
     if lowercase_needle.is_ascii() {
         haystack
             .as_bytes()
@@ -309,6 +312,7 @@ impl Workspace {
         else {
             return false;
         };
+        // Pool imports must not disturb decks already built in this workspace.
         pool.name = file.card_pool.name;
         pool.entries = file.card_pool.entries;
         true
@@ -325,6 +329,7 @@ impl Workspace {
         {
             return false;
         }
+        // Saved construction stacks replace each other; the pool and experiments stay local.
         self.stacks
             .retain(|stack| !matches!(stack.role, StackRole::Deck | StackRole::Sideboard));
         let mut first_id = None;
@@ -445,9 +450,11 @@ impl Workspace {
             .find(|stack| stack.stack_id == source_stack_id)
             .ok_or(TransferError::StackNotFound)?;
         if source.role == StackRole::CardPool && mode == TransferMode::Move {
+            // The pool defines availability, so consuming it would change deck legality.
             return Err(TransferError::CannotMoveFromPool);
         }
 
+        // Resolve the full manifest before borrowing either stack mutably.
         let transfers: Vec<(String, u16)> = source
             .entries
             .iter()

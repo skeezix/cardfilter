@@ -1,3 +1,5 @@
+//! Save dialogs and human-readable export rendering.
+
 use crate::domain::{CardDefinition, CardStack, StackRole, Workspace};
 use crate::services::{
     pick_directory, prepare_save_target, save_card_pool_file, save_decks_file, save_text_export,
@@ -80,6 +82,7 @@ pub(crate) fn SaveFileModal(
 ) -> Element {
     let base_for_prepare = base_filename.clone();
     let directory_for_prepare = preferred_directory.clone();
+    // Preparing a destination chooses names only; opening the modal must not create a file.
     let preparation = use_resource(move || {
         let base_filename = base_for_prepare.clone();
         let preferred_directory = directory_for_prepare.clone();
@@ -288,6 +291,7 @@ async fn save_document(
     format: ExportFormat,
     overwrite: bool,
 ) -> Result<SaveFileOutcome, String> {
+    // Only JSON is loadable; readable formats are deliberately one-way exports.
     if format != ExportFormat::Json {
         let contents = render_export(kind, &workspace, catalog, format)?;
         return save_text_export(target, contents, format, overwrite).await;
@@ -469,6 +473,7 @@ fn card_lines(stack: &CardStack, catalog: &[CardDefinition]) -> Vec<(String, u16
             )
         })
         .collect();
+    // Stable name ordering keeps exported files pleasant to read and diff.
     lines.sort_by_key(|(name, _)| name.to_lowercase());
     lines
 }

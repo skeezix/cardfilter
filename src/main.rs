@@ -1,3 +1,5 @@
+//! Application startup, platform window setup, and top-level dialogs.
+
 mod asset_manager;
 #[cfg(feature = "desktop")]
 mod desktop_backend;
@@ -63,6 +65,7 @@ fn launch_desktop() {
         .with_window_icon(
             dioxus::desktop::icon_from_memory(include_bytes!("../assets/icon.png")).ok(),
         );
+    // Tao uses logical units on macOS but physical monitor units on Linux and Windows.
     #[cfg(target_os = "macos")]
     let window = window_builder.with_inner_size(dpi::LogicalSize::new(1280, 800));
     #[cfg(not(target_os = "macos"))]
@@ -102,6 +105,7 @@ fn launch_desktop() {
     let config = {
         use dioxus::desktop::tao::platform::unix::EventLoopBuilderExtUnix;
 
+        // Wayland associates the taskbar icon with the desktop-file application ID.
         let mut event_loop = dioxus::desktop::tao::event_loop::EventLoopBuilder::with_user_event();
         event_loop.with_app_id("ca.codejedi.cardfilter");
         config.with_event_loop(event_loop.build())
@@ -129,6 +133,7 @@ fn AppShell() -> Element {
     let mut show_keys = use_signal(|| false);
     let mut show_readme = use_signal(|| false);
     use_effect(|| {
+        // A document-level handler keeps shortcuts identical in desktop and web builds.
         let _ = document::eval(
             r#"
             if (window.__cardfilterKeyHandler) {
