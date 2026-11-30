@@ -1,3 +1,5 @@
+//! Server-function backend for local web mode.
+
 use crate::domain::{ApplicationData, CardPoolFile, DecksFile};
 #[cfg(feature = "server")]
 use crate::domain::{CardDefinition, PackDefinition, Workspace};
@@ -415,6 +417,7 @@ fn write_atomically(path: &std::path::Path, bytes: &[u8]) -> Result<(), ServerFn
     std::fs::create_dir_all(parent).map_err(|error| {
         ServerFnError::new(format!("Could not create cache directory: {error}"))
     })?;
+    // Never expose a half-written cache file to another request.
     let temporary = path.with_extension("tmp");
     std::fs::write(&temporary, bytes)
         .map_err(|error| ServerFnError::new(format!("Could not write cache file: {error}")))?;
@@ -424,6 +427,7 @@ fn write_atomically(path: &std::path::Path, bytes: &[u8]) -> Result<(), ServerFn
 
 #[cfg(feature = "server")]
 fn validate_card_id(card_id: &str) -> Result<(), ServerFnError> {
+    // Card IDs become filenames, so reject path syntax at the server boundary.
     if card_id.is_empty()
         || !card_id
             .chars()

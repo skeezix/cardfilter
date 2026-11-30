@@ -1,3 +1,5 @@
+//! Main feature screen and its UI state orchestration.
+
 use crate::domain::{
     ApplicationData, CardDefinition, CardStack, FilterSpec, StackRole, TransferMode, Workspace,
 };
@@ -75,6 +77,7 @@ pub(crate) fn Workbench(
     let mut pending_stack_delete = use_signal(|| None::<(String, String)>);
     let mut quick_save_running = use_signal(|| false);
 
+    // Derived card lists are memoized because gallery rendering is the hottest UI path.
     let catalog_for_stack_cards = catalog.clone();
     let stack_cards_cache = use_memo(move || {
         cards_in_selected_stack(

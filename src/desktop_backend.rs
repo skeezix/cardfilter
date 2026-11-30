@@ -58,6 +58,7 @@ struct RawPack {
 }
 
 pub(crate) async fn load_application() -> Result<ApplicationData> {
+    // Bundled metadata boots a fresh install; the writable cache becomes authoritative after that.
     ensure_seed_database()?;
     let raw_packs: Vec<RawPack> =
         serde_json::from_str(include_str!("../assets/data/packs_all.json"))
@@ -367,6 +368,7 @@ pub(crate) async fn cancel_artwork_fetch() -> Result<ArtworkFetchStatus> {
 }
 
 fn run_artwork_fetch(downloads: Vec<(String, String)>) {
+    // A blocking worker keeps progress independent of WebView visibility and throttling.
     let client = match reqwest::blocking::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(15))
         .timeout(std::time::Duration::from_secs(45))
@@ -549,6 +551,7 @@ fn default_export_directory() -> Result<PathBuf> {
 }
 
 fn validate_card_id(card_id: &str) -> Result<()> {
+    // Card IDs become filenames, so reject path syntax at the boundary.
     if card_id.is_empty()
         || !card_id
             .chars()
@@ -565,6 +568,7 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
         .ok_or_else(|| "Destination has no parent directory".to_string())?;
     std::fs::create_dir_all(parent)
         .map_err(|error| format!("Could not create data directory: {error}"))?;
+    // Replace only after a complete write so interruption leaves the old file intact.
     let temporary = path.with_extension("tmp");
     std::fs::write(&temporary, bytes)
         .map_err(|error| format!("Could not write temporary file: {error}"))?;

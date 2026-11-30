@@ -1,3 +1,5 @@
+//! Cache inspection, repair, and download controls.
+
 #[cfg(not(feature = "desktop"))]
 use crate::services::fetch_card_art;
 #[cfg(feature = "desktop")]
@@ -23,6 +25,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
 
     #[cfg(feature = "desktop")]
     let _artwork_progress = use_future(move || async move {
+        // Native downloads outlive this modal, so reconnect to their process-wide status.
         loop {
             if let Ok(status) = artwork_fetch_status().await {
                 let was_fetching = fetching();
@@ -180,6 +183,7 @@ pub(crate) fn AssetCacheManager(on_close: EventHandler<MouseEvent>) -> Element {
                                             let ids = missing_ids.clone();
                                             #[cfg(feature = "desktop")]
                                             spawn(async move {
+                                                // A native worker keeps downloading when the WebView is hidden.
                                                 match start_artwork_fetch(ids).await {
                                                     Ok(status) => {
                                                         fetching.set(status.running);

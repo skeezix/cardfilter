@@ -1,3 +1,5 @@
+//! State changes shared by the workbench and its transfer dialogs.
+
 use crate::domain::{CardDefinition, CardStack, FilterSpec, StackRole, TransferMode, Workspace};
 use crate::workbench::{PullRequest, TransferItem};
 use dioxus::prelude::*;
@@ -66,6 +68,7 @@ pub(crate) fn cards_in_source(
 
 pub(crate) fn pull_source_options(workspace: &Workspace) -> Vec<(String, String)> {
     let mut sources = Vec::new();
+    // The full catalog is useful only when growing the card pool itself.
     if workspace
         .selected_stack()
         .is_some_and(|stack| stack.role == StackRole::CardPool)
@@ -126,6 +129,7 @@ pub(crate) fn commit(
     message: &str,
     operation: impl FnOnce(&mut Workspace),
 ) {
+    // One complete snapshot makes every user edit independently undoable.
     undo_stack.write().push(workspace());
     redo_stack.write().clear();
     workspace.with_mut(operation);
@@ -203,6 +207,7 @@ pub(crate) fn execute_push(
         .iter()
         .map(|row| (row.card_id.clone(), row.quantity))
         .collect();
+    // Work on a clone so a rejected transfer cannot partially alter live state.
     let mut next_workspace = workspace();
     match next_workspace.transfer_quantities(
         &source_stack_id,
@@ -241,6 +246,7 @@ pub(crate) fn execute_pull(
     } = request;
     let destination_stack_id = workspace().selected_stack_id;
     if source_stack_id == "catalog" {
+        // The catalog is a reference list, not a stack with quantities to consume.
         if mode == TransferMode::Move {
             status.set("The catalog is a reference source and cannot be moved from".to_string());
             return;
